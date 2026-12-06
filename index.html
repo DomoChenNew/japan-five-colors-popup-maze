@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>日本五色和風立體書迷宮</title>
+  <title>手工和風立體書</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -164,7 +164,7 @@
       <div class="pl-9 pr-6 py-7 sm:pl-12 sm:pr-10 sm:py-9 text-center relative">
         <div class="flex items-center justify-center gap-2 mb-3">
           <span class="px-3 py-0.5 text-xs font-bold tracking-widest rounded bg-[#23211E] text-[#F6F2E9]">
-            日本傳統五色・手工和紙立體書
+            手工和風立體書
           </span>
         </div>
 
@@ -175,7 +175,7 @@
         </div>
 
         <h1 class="font-storybook text-3xl sm:text-4xl font-black text-[#23211E] tracking-tight">
-          日本五色和風立體書迷宮
+          良心手勢和風立體書迷宮
         </h1>
         <p class="text-sm text-[#23211E]/75 mt-2 max-w-md mx-auto leading-relaxed">
           收錄 9 種「青・赤・黃・白・黑」手工和紙立體地塊，無限接合、步步彈起。
@@ -188,7 +188,7 @@
           <span class="w-3.5 h-3.5 rounded-full bg-[#C83E2B] border border-[#23211E]" title="赤・朱紅"></span>
           <span class="w-3.5 h-3.5 rounded-full bg-[#E5A93C] border border-[#23211E]" title="黃・山吹"></span>
           <span class="w-3.5 h-3.5 rounded-full bg-[#F6F2E9] border border-[#23211E]" title="白・胡粉"></span>
-          <span class="w-3.5 h-3.5 rounded-full bg-[#23211E] border border-[#23211E]" title="黑・墨黑"></span>
+          <span class="w-3.5 h-3.5 rounded-full bg-[#23211E]" title="黑・墨黑"></span>
         </div>
 
         <!-- 開啟方式說明卡片 -->
@@ -221,7 +221,7 @@
           </button>
           <button id="btn-mute-cover"
                   class="px-3.5 py-2.5 rounded-xl font-bold text-xs bg-[#F6F2E9] text-[#23211E] border-2 border-[#23211E] hover:bg-[#E5A93C]/25 active:scale-95 transition">
-            🔊 紙聲：開
+            🔊 音效／音樂：開
           </button>
         </div>
       </div>
@@ -255,7 +255,7 @@
           <div class="flex flex-wrap items-center gap-2 self-end sm:self-center">
             <button id="btn-mute-rps"
                     class="px-3 py-2 rounded-xl text-xs font-bold bg-[#F6F2E9] text-[#23211E] border-2 border-[#23211E] hover:bg-[#E5A93C]/20 active:scale-95 transition">
-              🔊 紙聲：開
+              🔊 音效／音樂：開
             </button>
             <button id="btn-quick-maze"
                     class="px-4 py-2 rounded-xl text-sm font-bold bg-[#2A6F68] text-[#F6F2E9] hover:bg-[#1F4E5F] active:scale-95 transition shadow-sm">
@@ -346,11 +346,11 @@
       <div class="p-4">
         <div class="flex items-center justify-between mb-1">
           <span class="text-[11px] font-bold tracking-wider text-[#F6F2E9] bg-[#1F4E5F] px-2 py-0.5 rounded">
-            九景和紙迷宮探索中
+            手工和風立體書
           </span>
           <div class="flex items-center gap-2">
             <span id="hud-coords" class="text-xs font-mono font-bold text-[#23211E]/75">(0, 0)</span>
-            <button id="btn-mute-maze" class="text-xs px-1.5 py-0.5 rounded border border-[#23211E]/30 bg-[#F6F2E9] hover:bg-[#E5A93C]/25" title="切換紙張擬音">
+            <button id="btn-mute-maze" class="text-xs px-1.5 py-0.5 rounded border border-[#23211E]/30 bg-[#F6F2E9] hover:bg-[#E5A93C]/25" title="切換音效／音樂">
               🔊
             </button>
           </div>
@@ -538,12 +538,32 @@
 
     /**
      * =========================================================
-     * 2. Web Audio API 程式化「和紙翻頁／彈起／闔書／獲勝」擬音
+     * 2. Web Audio API 程式化「和紙擬音 + 小精靈風格配樂 + 猜拳專屬音效」
      * =========================================================
      */
     const PaperFoley = (() => {
       let ctx = null;
       let noiseBuffer = null;
+      let bgmTimer = null;
+      let bgmStep = 0;
+      let bgmMasterGain = null;
+      let wakaToggle = false;
+
+      // 小精靈風格 8-bit 16分音符主旋律 (Hz, 0 為休止符)
+      const PAC_LEAD = [
+        493.88, 987.77, 739.99, 622.25, 987.77, 739.99, 622.25, 0,
+        523.25, 1046.50, 783.99, 659.25, 1046.50, 783.99, 659.25, 0,
+        493.88, 987.77, 739.99, 622.25, 987.77, 739.99, 622.25, 0,
+        622.25, 659.25, 698.46, 0, 698.46, 739.99, 783.99, 987.77
+      ];
+
+      // 彈跳低音貝斯線 (Hz)
+      const PAC_BASS = [
+        123.47, 0, 246.94, 0, 185.00, 0, 246.94, 0,
+        130.81, 0, 261.63, 0, 196.00, 0, 261.63, 0,
+        123.47, 0, 246.94, 0, 185.00, 0, 246.94, 0,
+        155.56, 0, 174.61, 0, 196.00, 0, 246.94, 0
+      ];
 
       function ensureCtx() {
         if (APP_STATE.muted) return null;
@@ -558,7 +578,225 @@
         return ctx;
       }
 
+      function playBGMNote(c, freq, type, duration, vol, filterFreq) {
+        if (!freq || !bgmMasterGain) return;
+        const now = c.currentTime;
+        const osc = c.createOscillator();
+        const filter = c.createBiquadFilter();
+        const gain = c.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(filterFreq, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(bgmMasterGain);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
       return {
+        // 任何使用者互動時呼叫，確保瀏覽器解鎖 AudioContext
+        unlock() {
+          try {
+            if (!ctx) {
+              ctx = new (window.AudioContext || window.webkitAudioContext)();
+              const len = ctx.sampleRate;
+              noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+              const data = noiseBuffer.getChannelData(0);
+              for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * 0.55;
+            }
+            if (ctx.state === 'suspended') ctx.resume();
+          } catch (_) {}
+        },
+
+        // 啟動小精靈風格 8-bit 迷宮背景音樂
+        startMazeBGM() {
+          try {
+            if (APP_STATE.muted || bgmTimer) return;
+            const c = ensureCtx();
+            if (!c) return;
+
+            bgmMasterGain = c.createGain();
+            bgmMasterGain.gain.setValueAtTime(0.001, c.currentTime);
+            bgmMasterGain.gain.linearRampToValueAtTime(1.0, c.currentTime + 0.25);
+            bgmMasterGain.connect(c.destination);
+
+            bgmStep = 0;
+            const stepMs = 145; // 輕快街機節奏 (~103 BPM 16分音符)
+            bgmTimer = setInterval(() => {
+              if (APP_STATE.muted || APP_STATE.mode !== 'MAZE') return;
+              const ac = ensureCtx();
+              if (!ac) return;
+              const idx = bgmStep % PAC_LEAD.length;
+              // 主旋律：方波 + 低通濾波（溫暖不刺耳）
+              playBGMNote(ac, PAC_LEAD[idx], 'square', 0.11, 0.045, 1650);
+              // 貝斯線：三角波彈跳低音
+              playBGMNote(ac, PAC_BASS[idx], 'triangle', 0.13, 0.085, 900);
+              bgmStep++;
+            }, stepMs);
+          } catch (_) {}
+        },
+
+        // 平順停止迷宮背景音樂
+        stopMazeBGM() {
+          try {
+            if (bgmTimer) {
+              clearInterval(bgmTimer);
+              bgmTimer = null;
+            }
+            if (bgmMasterGain && ctx) {
+              const now = ctx.currentTime;
+              bgmMasterGain.gain.cancelScheduledValues(now);
+              bgmMasterGain.gain.setValueAtTime(bgmMasterGain.gain.value, now);
+              bgmMasterGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+              const oldGain = bgmMasterGain;
+              bgmMasterGain = null;
+              setTimeout(() => { try { oldGain.disconnect(); } catch (_) {} }, 220);
+            }
+          } catch (_) {}
+        },
+
+        // 迷宮步進「Waka-Waka」經典小精靈吃豆滑音
+        playWaka() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = 'triangle';
+            if (wakaToggle) {
+              osc.frequency.setValueAtTime(240, now);
+              osc.frequency.exponentialRampToValueAtTime(520, now + 0.085);
+            } else {
+              osc.frequency.setValueAtTime(480, now);
+              osc.frequency.exponentialRampToValueAtTime(210, now + 0.085);
+            }
+            wakaToggle = !wakaToggle;
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.11, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+
+            osc.connect(gain); gain.connect(c.destination);
+            osc.start(now); osc.stop(now + 0.1);
+          } catch (_) {}
+        },
+
+        // 猜拳倒數 3-2-1 清脆節拍音
+        playCountdownTick() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(660, now);
+            gain.gain.setValueAtTime(0.055, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.connect(gain); gain.connect(c.destination);
+            osc.start(now); osc.stop(now + 0.09);
+          } catch (_) {}
+        },
+
+        // 猜拳「贏」：明亮歡快的 8-bit 勝利號角上行大三和弦 (C5 -> E5 -> G5 -> C6)
+        playWin() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            const notes = [
+              { f: 523.25, t: 0.00, d: 0.11 }, // C5
+              { f: 659.25, t: 0.09, d: 0.11 }, // E5
+              { f: 783.99, t: 0.18, d: 0.11 }, // G5
+              { f: 1046.50, t: 0.27, d: 0.34 } // C6 清脆尾音
+            ];
+            notes.forEach(n => {
+              const osc = c.createOscillator();
+              const filter = c.createBiquadFilter();
+              const gain = c.createGain();
+              osc.type = 'square';
+              osc.frequency.setValueAtTime(n.f, now + n.t);
+              filter.type = 'lowpass';
+              filter.frequency.setValueAtTime(2400, now + n.t);
+              gain.gain.setValueAtTime(0.001, now + n.t);
+              gain.gain.linearRampToValueAtTime(0.085, now + n.t + 0.015);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+              osc.connect(filter); filter.connect(gain); gain.connect(c.destination);
+              osc.start(now + n.t); osc.stop(now + n.t + n.d + 0.02);
+            });
+          } catch (_) {}
+        },
+
+        // 猜拳「輸」：逗趣下行半音階失敗音效（登登登～登↘）
+        playLose() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            const steps = [
+              { f: 392.00, t: 0.00, d: 0.14 }, // G4
+              { f: 369.99, t: 0.15, d: 0.14 }, // F#4
+              { f: 349.23, t: 0.30, d: 0.14 }  // F4
+            ];
+            steps.forEach(n => {
+              const osc = c.createOscillator();
+              const gain = c.createGain();
+              osc.type = 'sawtooth';
+              osc.frequency.setValueAtTime(n.f, now + n.t);
+              const filter = c.createBiquadFilter();
+              filter.type = 'lowpass'; filter.frequency.setValueAtTime(1200, now + n.t);
+              gain.gain.setValueAtTime(0.075, now + n.t);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+              osc.connect(filter); filter.connect(gain); gain.connect(c.destination);
+              osc.start(now + n.t); osc.stop(now + n.t + n.d + 0.02);
+            });
+            // 最後一聲長滑音降調
+            const slideOsc = c.createOscillator();
+            const slideFilter = c.createBiquadFilter();
+            const slideGain = c.createGain();
+            slideOsc.type = 'sawtooth';
+            slideOsc.frequency.setValueAtTime(329.63, now + 0.45);
+            slideOsc.frequency.exponentialRampToValueAtTime(164.81, now + 0.92);
+            slideFilter.type = 'lowpass'; slideFilter.frequency.setValueAtTime(1100, now + 0.45);
+            slideGain.gain.setValueAtTime(0.08, now + 0.45);
+            slideGain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+            slideOsc.connect(slideFilter); slideFilter.connect(slideGain); slideGain.connect(c.destination);
+            slideOsc.start(now + 0.45); slideOsc.stop(now + 0.97);
+          } catch (_) {}
+        },
+
+        // 猜拳「平手」：中性俏皮雙音彈跳 (Boing-Boing)
+        playTie() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            [0, 0.16].forEach((offset, i) => {
+              const osc = c.createOscillator();
+              const gain = c.createGain();
+              osc.type = 'triangle';
+              const startF = i === 0 ? 330 : 392;
+              osc.frequency.setValueAtTime(startF, now + offset);
+              osc.frequency.exponentialRampToValueAtTime(startF * 1.45, now + offset + 0.11);
+              gain.gain.setValueAtTime(0.001, now + offset);
+              gain.gain.linearRampToValueAtTime(0.12, now + offset + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
+              osc.connect(gain); gain.connect(c.destination);
+              osc.start(now + offset); osc.stop(now + offset + 0.14);
+            });
+          } catch (_) {}
+        },
+
         playBookOpen() {
           try {
             const c = ensureCtx();
@@ -654,24 +892,6 @@
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
             osc.connect(gain); gain.connect(c.destination);
             osc.start(now); osc.stop(now + 0.14);
-          } catch (_) {}
-        },
-
-        playWin() {
-          try {
-            const c = ensureCtx();
-            if (!c) return;
-            const now = c.currentTime;
-            [440, 523.25, 659.25].forEach((freq, idx) => {
-              const osc = c.createOscillator();
-              const gain = c.createGain();
-              osc.type = 'triangle';
-              osc.frequency.setValueAtTime(freq, now + idx * 0.08);
-              gain.gain.setValueAtTime(0.1, now + idx * 0.08);
-              gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.28);
-              osc.connect(gain); gain.connect(c.destination);
-              osc.start(now + idx * 0.08); osc.stop(now + idx * 0.08 + 0.3);
-            });
           } catch (_) {}
         }
       };
@@ -1481,6 +1701,7 @@
       if (dir === 'W') { APP_STATE.playerGridX -= 1; heroTargetRotY = Math.PI / 2; }
 
       PaperFoley.playPaperPop();
+      PaperFoley.playWaka();
       updateMazeAroundPlayer();
       const label = { N: '往前', S: '往後', E: '往右', W: '往左' }[dir];
       showMazeToast(`⛩️ ${label}走一步，五色紙雕彈起來了！`);
@@ -1626,6 +1847,7 @@
         APP_STATE.mode = 'MAZE';
         APP_STATE.foxExpression = 'idle';
         PaperFoley.playPaperPop();
+        PaperFoley.startMazeBGM();
 
         setTimeout(() => { dom.bookTransition.style.opacity = '0'; }, 240);
       }, 600);
@@ -1637,6 +1859,7 @@
       APP_STATE.mode = 'TRANSITION';
       hideHoldOverlay();
       clearInterval(APP_STATE.rpsCountdownTimer);
+      PaperFoley.stopMazeBGM();
 
       if (wasInMaze) {
         const nowSec = performance.now() / 1000;
@@ -1686,7 +1909,7 @@
       if (playerChoice === cpuChoice) {
         dom.cpuStatus.textContent = `我也出${RPS_MAP[cpuChoice].label}，平手！`;
         dom.rpsMessage.textContent = '🤝 平手！2 秒後再來一局';
-        PaperFoley.playBump();
+        PaperFoley.playTie();
         scheduleNextRPS();
       } else if (
         (playerChoice === 'rock' && cpuChoice === 'scissors') ||
@@ -1702,7 +1925,7 @@
         dom.cpuStatus.textContent = `我出${RPS_MAP[cpuChoice].label}贏了！`;
         dom.rpsMessage.textContent = '💪 差一點點，2 秒後再挑戰一次！';
         APP_STATE.foxExpression = 'idle';
-        PaperFoley.playBump();
+        PaperFoley.playLose();
         scheduleNextRPS();
       }
     }
@@ -1725,14 +1948,14 @@
       APP_STATE.foxExpression = 'focus';
       let count = 3;
       dom.rpsMessage.textContent = `⏱️ 倒數 ${count}... 請比出猜拳手勢`;
-      PaperFoley.playPaperPop();
+      PaperFoley.playCountdownTick();
 
       clearInterval(APP_STATE.rpsCountdownTimer);
       APP_STATE.rpsCountdownTimer = setInterval(() => {
         count--;
         if (count > 0) {
           dom.rpsMessage.textContent = `⏱️ 倒數 ${count}... 請保持手勢`;
-          PaperFoley.playPaperPop();
+          PaperFoley.playCountdownTick();
         } else {
           clearInterval(APP_STATE.rpsCountdownTimer);
           const locked = APP_STATE.latestRpsGesture;
@@ -1799,6 +2022,7 @@
     }
 
     async function toggleCamera() {
+      PaperFoley.unlock();
       if (isCameraStarting) return;
       if (APP_STATE.cameraActive) { stopCamera(); return; }
 
@@ -2288,12 +2512,23 @@
      * =========================================================
      */
     function toggleMute() {
+      PaperFoley.unlock();
       APP_STATE.muted = !APP_STATE.muted;
-      const label = APP_STATE.muted ? '🔇 紙聲：關' : '🔊 紙聲：開';
+      const label = APP_STATE.muted ? '🔇 靜音' : '🔊 音效／音樂：開';
       dom.btnMuteCover.textContent = label;
       dom.btnMuteRps.textContent = label;
       dom.btnMuteMaze.textContent = APP_STATE.muted ? '🔇' : '🔊';
+
+      if (APP_STATE.muted) {
+        PaperFoley.stopMazeBGM();
+      } else if (APP_STATE.mode === 'MAZE') {
+        PaperFoley.startMazeBGM();
+      }
     }
+
+    // 首次點擊或按鍵時自動解鎖瀏覽器 AudioContext
+    window.addEventListener('pointerdown', () => PaperFoley.unlock(), { once: true });
+    window.addEventListener('keydown', () => PaperFoley.unlock(), { once: true });
 
     dom.btnMuteCover.addEventListener('click', toggleMute);
     dom.btnMuteRps.addEventListener('click', toggleMute);
