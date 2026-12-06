@@ -1,0 +1,2338 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日本五色和風立體書迷宮</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js (r128 穩定版) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- MediaPipe Hands -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap');
+
+    /* 嚴格日本傳統五色 (Goshiki) 核心色票 */
+    :root {
+      --ao-indigo: #1F4E5F;     /* 青：藍鐵 / 靛青 */
+      --ao-tokiwa: #2A6F68;     /* 青：常盤青綠 */
+      --aka-vermilion: #C83E2B; /* 赤：朱紅 */
+      --ki-gold: #E5A93C;       /* 黃：山吹金黃 */
+      --shiro-washi: #F6F2E9;   /* 白：和紙胡粉白 */
+      --kuro-sumi: #23211E;     /* 黑：墨黑 */
+    }
+
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: var(--shiro-washi);
+      color: var(--kuro-sumi);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .font-storybook {
+      font-family: 'Noto Serif TC', serif;
+    }
+
+    /* 日本五色傳統飾帶 (青・赤・黃・白・黑) */
+    .goshiki-ribbon {
+      height: 5px;
+      width: 100%;
+      background: linear-gradient(
+        90deg,
+        #1F4E5F 0%, #1F4E5F 20%,
+        #C83E2B 20%, #C83E2B 40%,
+        #E5A93C 40%, #E5A93C 60%,
+        #F6F2E9 60%, #F6F2E9 80%,
+        #23211E 80%, #23211E 100%
+      );
+    }
+
+    /* 手工和紙厚卡紙面板 */
+    .washi-panel {
+      background: linear-gradient(150deg, #FBF8F1 0%, #F6F2E9 100%);
+      border: 2px solid #23211E;
+      box-shadow:
+        0 4px 0 #23211E,
+        0 14px 28px rgba(35, 33, 30, 0.15),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    /* 虛線裁切框 */
+    .cut-dashed {
+      border: 1.5px dashed rgba(35, 33, 30, 0.35);
+    }
+
+    /* 書脊中線摺痕 */
+    .book-spine-crease {
+      background: linear-gradient(
+        90deg,
+        rgba(35, 33, 30, 0) 0%,
+        rgba(35, 33, 30, 0.06) 46%,
+        rgba(35, 33, 30, 0.16) 50%,
+        rgba(35, 33, 30, 0.05) 54%,
+        rgba(35, 33, 30, 0) 100%
+      );
+    }
+
+    /* 輕量級 CSS 移軸微距景深模糊 (Tilt-Shift Macro Vignette) */
+    .tilt-shift-top {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 15vh;
+      pointer-events: none;
+      backdrop-filter: blur(2.4px);
+      -webkit-backdrop-filter: blur(2.4px);
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
+      z-index: 5;
+    }
+
+    .tilt-shift-bottom {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 14vh;
+      pointer-events: none;
+      backdrop-filter: blur(2.2px);
+      -webkit-backdrop-filter: blur(2.2px);
+      mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+      -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+      z-index: 5;
+    }
+
+    #maze-canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .book-transition-overlay {
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+
+    @keyframes paperShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px) rotate(-0.6deg); }
+      75% { transform: translateX(5px) rotate(0.6deg); }
+    }
+    .shake-feedback {
+      animation: paperShake 0.28s ease-in-out;
+    }
+
+    .progress-ring__circle {
+      transition: stroke-dashoffset 0.08s linear;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen relative overflow-hidden">
+
+  <!-- =========================================================
+       3D 日本五色和紙立體書畫布 + 移軸微距景深層
+  ========================================================== -->
+  <div id="maze-canvas-container" class="fixed inset-0 z-0 hidden"></div>
+  <div id="tilt-shift-layer" class="hidden">
+    <div class="tilt-shift-top"></div>
+    <div class="tilt-shift-bottom"></div>
+  </div>
+
+  <!-- =========================================================
+       狀態 0：封面待機（闔上的日本五色立體書封面）
+       透過「良心手勢 1.5 秒」或備用按鈕翻開書本進入遊戲
+  ========================================================== -->
+  <section id="cover-screen" class="fixed inset-0 z-25 flex items-center justify-center p-4 sm:p-6 bg-[#F6F2E9] transition-opacity duration-500">
+    <div class="absolute inset-0 opacity-20 pointer-events-none"
+         style="background-image: radial-gradient(#1F4E5F 1px, transparent 1px); background-size: 24px 24px;"></div>
+
+    <div class="washi-panel relative w-full max-w-2xl rounded-2xl overflow-hidden">
+      <div class="goshiki-ribbon"></div>
+
+      <!-- 精裝書脊裝飾 -->
+      <div class="absolute inset-y-0 left-0 w-4 sm:w-5 bg-[#23211E] flex flex-col justify-evenly items-center py-8 pointer-events-none">
+        <span class="w-2 h-2 rounded-full bg-[#E5A93C]"></span>
+        <span class="w-2 h-2 rounded-full bg-[#C83E2B]"></span>
+        <span class="w-2 h-2 rounded-full bg-[#E5A93C]"></span>
+      </div>
+
+      <div class="pl-9 pr-6 py-7 sm:pl-12 sm:pr-10 sm:py-9 text-center relative">
+        <div class="flex items-center justify-center gap-2 mb-3">
+          <span class="px-3 py-0.5 text-xs font-bold tracking-widest rounded bg-[#23211E] text-[#F6F2E9]">
+            日本傳統五色・手工和紙立體書
+          </span>
+        </div>
+
+        <!-- 封面徽章 -->
+        <div class="mx-auto w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#F6F2E9] border-2 border-[#23211E] flex items-center justify-center shadow-inner mb-4 relative">
+          <div class="absolute inset-1.5 rounded-full border border-dashed border-[#C83E2B]/60"></div>
+          <span class="text-5xl sm:text-6xl">⛩️</span>
+        </div>
+
+        <h1 class="font-storybook text-3xl sm:text-4xl font-black text-[#23211E] tracking-tight">
+          日本五色和風立體書迷宮
+        </h1>
+        <p class="text-sm text-[#23211E]/75 mt-2 max-w-md mx-auto leading-relaxed">
+          收錄 9 種「青・赤・黃・白・黑」手工和紙立體地塊，無限接合、步步彈起。
+        </p>
+
+        <!-- 五色圓點裝飾 -->
+        <div class="flex items-center justify-center gap-2.5 my-4">
+          <span class="w-3.5 h-3.5 rounded-full bg-[#1F4E5F] border border-[#23211E]" title="青・藍鐵"></span>
+          <span class="w-3.5 h-3.5 rounded-full bg-[#2A6F68] border border-[#23211E]" title="青・常盤"></span>
+          <span class="w-3.5 h-3.5 rounded-full bg-[#C83E2B] border border-[#23211E]" title="赤・朱紅"></span>
+          <span class="w-3.5 h-3.5 rounded-full bg-[#E5A93C] border border-[#23211E]" title="黃・山吹"></span>
+          <span class="w-3.5 h-3.5 rounded-full bg-[#F6F2E9] border border-[#23211E]" title="白・胡粉"></span>
+          <span class="w-3.5 h-3.5 rounded-full bg-[#23211E] border border-[#23211E]" title="黑・墨黑"></span>
+        </div>
+
+        <!-- 開啟方式說明卡片 -->
+        <div class="bg-[#F6F2E9] cut-dashed rounded-2xl p-4 my-5 text-left max-w-lg mx-auto">
+          <div class="flex items-start gap-3">
+            <span class="text-2xl mt-0.5">✊</span>
+            <div class="text-xs sm:text-sm text-[#23211E] leading-relaxed">
+              <strong class="text-[#C83E2B]">如何翻開立體書：</strong>
+              開啟右側鏡頭後，比出<strong>「良心手勢」</strong>（單手握拳置於畫布中下方金色圓形熱區）維持 <strong>1.5 秒</strong>，即可翻開書頁開始猜拳考驗！
+            </div>
+          </div>
+          <div class="flex items-start gap-3 mt-2.5 pt-2.5 border-t border-dashed border-[#23211E]/20">
+            <span class="text-2xl mt-0.5">✖️</span>
+            <div class="text-xs sm:text-sm text-[#23211E] leading-relaxed">
+              <strong class="text-[#1F4E5F]">如何闔書離開：</strong>
+              遊戲中隨時以<strong>「雙手打大叉叉」</strong>維持 <strong>1.5 秒</strong>（或按 Esc），即可闔上立體書回到封面。
+            </div>
+          </div>
+        </div>
+
+        <!-- 封面操作按鈕 -->
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <button id="btn-cover-open-fallback"
+                  class="px-5 py-2.5 rounded-xl font-bold text-sm bg-[#E5A93C] text-[#23211E] border-2 border-[#23211E] hover:bg-[#d89a2c] active:scale-95 transition shadow-sm">
+            ✊ 模擬良心手勢開啟遊戲
+          </button>
+          <button id="btn-toggle-cam-cover"
+                  class="px-5 py-2.5 rounded-xl font-bold text-sm bg-[#23211E] text-[#F6F2E9] hover:bg-[#1F4E5F] active:scale-95 transition shadow-sm">
+            📷 開啟視訊鏡頭
+          </button>
+          <button id="btn-mute-cover"
+                  class="px-3.5 py-2.5 rounded-xl font-bold text-xs bg-[#F6F2E9] text-[#23211E] border-2 border-[#23211E] hover:bg-[#E5A93C]/25 active:scale-95 transition">
+            🔊 紙聲：開
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       狀態 1：猜拳考驗（日本五色和紙繪本雙頁）
+  ========================================================== -->
+  <section id="rps-screen" class="fixed inset-0 z-20 hidden flex items-center justify-center p-4 sm:p-6 bg-[#F6F2E9] transition-opacity duration-500">
+    <div class="absolute inset-0 opacity-20 pointer-events-none"
+         style="background-image: radial-gradient(#1F4E5F 1px, transparent 1px); background-size: 24px 24px;"></div>
+
+    <div class="washi-panel relative w-full max-w-4xl rounded-2xl overflow-hidden">
+      <div class="goshiki-ribbon"></div>
+
+      <div class="p-6 sm:p-8 relative">
+        <div class="book-spine-crease absolute inset-y-0 left-1/2 -translate-x-1/2 w-12 pointer-events-none hidden md:block"></div>
+
+        <!-- 頂部標題列 -->
+        <div class="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6 border-b-2 border-dashed border-[#23211E]/20 pb-4">
+          <div>
+            <span class="inline-block px-2.5 py-0.5 text-[11px] font-bold tracking-widest rounded bg-[#1F4E5F] text-[#F6F2E9] mb-1">
+              第一幕・狐面書靈猜拳考驗
+            </span>
+            <h2 class="font-storybook text-2xl sm:text-3xl font-black text-[#23211E] tracking-tight">
+              🦊 猜贏即可展開九景立體迷宮
+            </h2>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 self-end sm:self-center">
+            <button id="btn-mute-rps"
+                    class="px-3 py-2 rounded-xl text-xs font-bold bg-[#F6F2E9] text-[#23211E] border-2 border-[#23211E] hover:bg-[#E5A93C]/20 active:scale-95 transition">
+              🔊 紙聲：開
+            </button>
+            <button id="btn-quick-maze"
+                    class="px-4 py-2 rounded-xl text-sm font-bold bg-[#2A6F68] text-[#F6F2E9] hover:bg-[#1F4E5F] active:scale-95 transition shadow-sm">
+              📖 直接進入迷宮
+            </button>
+            <button id="btn-exit-from-rps"
+                    class="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#C83E2B] text-[#F6F2E9] hover:bg-[#a83020] active:scale-95 transition shadow-sm">
+              ✖ 雙手叉叉離開
+            </button>
+          </div>
+        </div>
+
+        <!-- 雙頁對決區 -->
+        <div class="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+          <!-- 左頁：狐面書靈 -->
+          <div class="bg-[#F6F2E9]/85 cut-dashed rounded-2xl p-6 flex flex-col items-center justify-center min-h-[245px] text-center">
+            <div class="text-xs font-bold tracking-widest text-[#1F4E5F] uppercase mb-2">左頁・狐面書靈</div>
+            <div id="cpu-hand-display" class="text-7xl sm:text-8xl my-3 transition-transform duration-300">🦊</div>
+            <div id="cpu-status-text" class="font-storybook text-base font-bold text-[#23211E]">猜贏我，就為你展開九種和風立體景致！</div>
+            <p class="text-xs text-[#23211E]/65 mt-2">
+              鳥居・茶屋・太鼓橋・五重墨塔・枯山水・金閣・竹林・太鼓樓・繪馬社
+            </p>
+          </div>
+
+          <!-- 右頁：玩家出拳 -->
+          <div class="bg-[#F6F2E9]/85 cut-dashed rounded-2xl p-6 flex flex-col items-center justify-center min-h-[245px] text-center">
+            <div class="text-xs font-bold tracking-widest text-[#C83E2B] uppercase mb-2">右頁・你的出拳</div>
+            <div id="player-hand-display" class="text-7xl sm:text-8xl my-3 transition-transform duration-300">✋</div>
+
+            <div id="rps-message" class="text-sm font-bold text-[#C83E2B] min-h-[22px]">
+              舉手穩定比出剪刀石頭布自動倒數，或點擊下方紙卡出拳
+            </div>
+
+            <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <button id="btn-start-rps"
+                      class="px-5 py-2 rounded-xl font-bold text-sm bg-[#C83E2B] text-[#F6F2E9] hover:bg-[#a83020] active:scale-95 transition shadow-sm">
+                ⏱️ 開始倒數 (3-2-1)
+              </button>
+            </div>
+
+            <!-- 無鏡頭備用手動出拳 -->
+            <div class="mt-4 pt-3 border-t border-dashed border-[#23211E]/25 w-full">
+              <div class="text-[11px] text-[#23211E]/65 mb-2">無鏡頭備用操作：</div>
+              <div class="flex justify-center gap-2">
+                <button data-manual-rps="rock"
+                        class="manual-rps-btn px-3.5 py-2 rounded-xl bg-[#FBF8F1] border-2 border-[#23211E] hover:bg-[#E5A93C]/25 active:scale-95 text-sm font-bold transition">
+                  ✊ 石頭
+                </button>
+                <button data-manual-rps="scissors"
+                        class="manual-rps-btn px-3.5 py-2 rounded-xl bg-[#FBF8F1] border-2 border-[#23211E] hover:bg-[#E5A93C]/25 active:scale-95 text-sm font-bold transition">
+                  ✌️ 剪刀
+                </button>
+                <button data-manual-rps="paper"
+                        class="manual-rps-btn px-3.5 py-2 rounded-xl bg-[#FBF8F1] border-2 border-[#23211E] hover:bg-[#E5A93C]/25 active:scale-95 text-sm font-bold transition">
+                  🖐️ 布
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 手勢提示列 -->
+        <div class="relative z-10 mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-[#23211E]">
+          <div class="bg-[#FBF8F1] rounded-xl p-3 border border-[#23211E]/25 flex items-center gap-2.5">
+            <span class="text-xl">✌️</span>
+            <div><strong class="text-[#C83E2B]">猜拳：</strong>0指石頭、2指剪刀、5指布</div>
+          </div>
+          <div class="bg-[#FBF8F1] rounded-xl p-3 border border-[#23211E]/25 flex items-center gap-2.5">
+            <span class="text-xl">☝️</span>
+            <div><strong class="text-[#1F4E5F]">移動：</strong>迷宮中食指指向 前/後/左/右</div>
+          </div>
+          <div class="bg-[#FBF8F1] rounded-xl p-3 border border-[#23211E]/25 flex items-center gap-2.5">
+            <span class="text-xl">✖️</span>
+            <div><strong class="text-[#C83E2B]">離開：</strong>雙手打大叉叉 1.5 秒闔書</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       狀態 2：立體書迷宮 HUD 介面
+  ========================================================== -->
+  <div id="maze-hud" class="fixed inset-0 z-10 pointer-events-none hidden">
+    <!-- 左上角和紙紙卡資訊 -->
+    <div id="tile-info-card" class="pointer-events-auto absolute top-4 left-4 washi-panel rounded-2xl overflow-hidden w-72 sm:w-80">
+      <div class="goshiki-ribbon"></div>
+      <div class="p-4">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-[11px] font-bold tracking-wider text-[#F6F2E9] bg-[#1F4E5F] px-2 py-0.5 rounded">
+            九景和紙迷宮探索中
+          </span>
+          <div class="flex items-center gap-2">
+            <span id="hud-coords" class="text-xs font-mono font-bold text-[#23211E]/75">(0, 0)</span>
+            <button id="btn-mute-maze" class="text-xs px-1.5 py-0.5 rounded border border-[#23211E]/30 bg-[#F6F2E9] hover:bg-[#E5A93C]/25" title="切換紙張擬音">
+              🔊
+            </button>
+          </div>
+        </div>
+
+        <h2 id="hud-tile-name" class="font-storybook text-lg font-black text-[#23211E] mt-1">朱紅鳥居廣場</h2>
+        <p id="hud-tile-desc" class="text-xs text-[#23211E]/70 mb-3">朱紅紙雕鳥居、石燈籠與常盤青松</p>
+
+        <!-- 可通行方向指示 -->
+        <div class="bg-[#F6F2E9] rounded-xl p-2.5 border border-[#23211E]/20">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-bold text-[#23211E]">可通行道路</span>
+            <span class="text-[#23211E]/75">已探索：<strong id="hud-explored-count" class="text-[#C83E2B]">1</strong> 格</span>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 text-center text-xs font-bold">
+            <div id="dir-badge-N" class="py-1 rounded-lg bg-[#2A6F68]/15 text-[#2A6F68]">↑ 前</div>
+            <div id="dir-badge-S" class="py-1 rounded-lg bg-[#2A6F68]/15 text-[#2A6F68]">↓ 後</div>
+            <div id="dir-badge-W" class="py-1 rounded-lg bg-[#2A6F68]/15 text-[#2A6F68]">← 左</div>
+            <div id="dir-badge-E" class="py-1 rounded-lg bg-[#2A6F68]/15 text-[#2A6F68]">→ 右</div>
+          </div>
+        </div>
+
+        <!-- 快捷操作列 -->
+        <div class="mt-3 flex items-center justify-between gap-2">
+          <span class="text-[11px] text-[#23211E]/65">方向鍵 / WASD / Esc</span>
+          <button id="btn-exit-from-maze"
+                  class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#C83E2B] text-[#F6F2E9] hover:bg-[#a83020] active:scale-95 transition shadow-sm">
+            ✖ 雙手叉叉離開
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 上方中央紙條提示 -->
+    <div id="maze-toast"
+         class="absolute top-5 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full bg-[#23211E]/92 text-[#F6F2E9] border border-[#E5A93C] text-sm font-bold shadow-lg opacity-0 transition-opacity duration-300">
+      提示訊息
+    </div>
+
+    <!-- 左下角和紙方向鍵 -->
+    <div class="pointer-events-auto absolute bottom-5 left-5 grid grid-cols-3 gap-1.5 w-36 opacity-90 hover:opacity-100 transition">
+      <div></div>
+      <button data-move-dir="N" class="dpad-btn h-11 rounded-xl washi-panel font-black text-lg hover:bg-[#E5A93C]/25 active:scale-90">↑</button>
+      <div></div>
+      <button data-move-dir="W" class="dpad-btn h-11 rounded-xl washi-panel font-black text-lg hover:bg-[#E5A93C]/25 active:scale-90">←</button>
+      <button data-move-dir="S" class="dpad-btn h-11 rounded-xl washi-panel font-black text-lg hover:bg-[#E5A93C]/25 active:scale-90">↓</button>
+      <button data-move-dir="E" class="dpad-btn h-11 rounded-xl washi-panel font-black text-lg hover:bg-[#E5A93C]/25 active:scale-90">→</button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       手勢集氣圓環遮罩（良心手勢開啟 / 雙手大叉叉離開 共用）
+  ========================================================== -->
+  <div id="gesture-hold-overlay" class="fixed inset-0 z-35 pointer-events-none hidden flex items-center justify-center bg-[#23211E]/25 backdrop-blur-[2px]">
+    <div class="washi-panel rounded-3xl p-6 flex flex-col items-center">
+      <div class="relative w-32 h-32 flex items-center justify-center">
+        <svg class="w-32 h-32" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="50" fill="none" stroke="#23211E" stroke-opacity="0.15" stroke-width="10" />
+          <circle id="hold-ring" class="progress-ring__circle" cx="60" cy="60" r="50"
+                  fill="none" stroke="#E5A93C" stroke-width="10" stroke-linecap="round"
+                  stroke-dasharray="314.16" stroke-dashoffset="314.16" />
+        </svg>
+        <div class="absolute inset-0 flex flex-col items-center justify-center">
+          <span id="hold-icon" class="text-3xl font-black">✊</span>
+          <span id="hold-pct" class="text-xs font-black text-[#23211E] mt-0.5">0%</span>
+        </div>
+      </div>
+      <div id="hold-title" class="font-storybook mt-3 text-base font-black text-[#23211E]">良心手勢感應中</div>
+      <div id="hold-subtitle" class="text-xs text-[#23211E]/70 mt-0.5">保持 1.5 秒以翻開日本五色立體書</div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       翻開 / 闔上立體書 過場遮罩
+  ========================================================== -->
+  <div id="book-transition"
+       class="book-transition-overlay fixed inset-0 z-40 flex items-center justify-center bg-[#F6F2E9] opacity-0">
+    <div class="text-center">
+      <div id="transition-icon" class="text-6xl mb-3">📖</div>
+      <div id="transition-text" class="font-storybook text-2xl font-black text-[#23211E]">正在翻開日本五色立體書...</div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       右下角懸浮「純紙雕畫布隱私視窗」（零露臉・支援雙手與狐面）
+  ========================================================== -->
+  <div id="webcam-dock" class="fixed bottom-4 right-4 z-30 w-64 sm:w-72 washi-panel rounded-2xl overflow-hidden transition-all">
+    <div class="goshiki-ribbon"></div>
+    <div class="p-2.5">
+      <div class="mb-1.5 px-2 py-1 rounded-lg bg-[#23211E] text-[#F6F2E9] flex items-center justify-center gap-1 text-[10px] font-bold">
+        <span>🔒 純紙雕隱私模式（不顯示真實影像）</span>
+      </div>
+
+      <div class="flex items-center justify-between mb-1.5 px-1">
+        <div class="flex items-center gap-1.5">
+          <span id="cam-dot" class="w-2.5 h-2.5 rounded-full bg-stone-400"></span>
+          <span class="text-xs font-bold text-[#23211E]">雙手和紙畫布 (15 FPS)</span>
+        </div>
+        <button id="btn-toggle-cam-dock" class="text-[11px] font-bold text-[#C83E2B] hover:underline">
+          開啟鏡頭
+        </button>
+      </div>
+
+      <div class="relative w-full aspect-[4/3] bg-[#F6F2E9] rounded-xl overflow-hidden border-2 border-[#23211E] shadow-inner">
+        <!-- 原始攝影機完全隱藏，絕不繪製到任何可見畫布 -->
+        <video id="webcam-video" style="display:none" playsinline muted autoplay></video>
+        <canvas id="webcam-canvas" width="320" height="240" class="w-full h-full object-cover"></canvas>
+
+        <div id="cam-placeholder" class="absolute inset-x-2 bottom-2 py-1 px-2 rounded-lg bg-[#23211E]/85 text-[#F6F2E9] text-[10px] text-center pointer-events-none leading-snug">
+          點擊「開啟鏡頭」啟動手勢辨識（零露臉）
+        </div>
+
+        <!-- 完整防呆錯誤框 -->
+        <div id="cam-error-box" class="hidden absolute inset-1.5 p-2.5 rounded-lg bg-[#FBF8F1]/95 border-2 border-[#C83E2B] text-[#23211E] text-[10px] leading-relaxed flex flex-col justify-center items-center text-center shadow-md z-10">
+          <div id="cam-error-text" class="font-bold text-[#C83E2B]"></div>
+          <button id="btn-close-cam-error" class="mt-1.5 px-2.5 py-0.5 rounded bg-[#23211E] text-[#F6F2E9] text-[10px] font-bold hover:bg-[#1F4E5F]">
+            我知道了
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-2 flex items-center justify-between px-1">
+        <span class="text-[11px] text-[#23211E]/70">辨識狀態：</span>
+        <span id="gesture-status-badge" class="text-xs font-bold px-2 py-0.5 rounded bg-[#E5A93C]/25 text-[#23211E]">
+          待機中
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       核心 JavaScript：9 種日本五色和紙地塊、彈簧物理與雙手手勢引擎
+  ========================================================== -->
+  <script>
+    /**
+     * =========================================================
+     * 1. 日本五色常數與全域狀態
+     * =========================================================
+     */
+    const GOSHIKI = {
+      AO_INDIGO: '#1F4E5F',
+      AO_TOKIWA: '#2A6F68',
+      AKA:       '#C83E2B',
+      KI:        '#E5A93C',
+      SHIRO:     '#F6F2E9',
+      KURO:      '#23211E'
+    };
+
+    const APP_STATE = {
+      mode: 'COVER', // 'COVER' | 'RPS' | 'MAZE' | 'TRANSITION'
+      cameraActive: false,
+      muted: false,
+      lastInferenceTime: 0,
+      INFERENCE_INTERVAL_MS: 66, // 節流至 ~15 FPS（HP 第 7 代 i5 順暢運行）
+
+      // 猜拳狀態
+      rpsBusy: false,
+      rpsCountdownTimer: null,
+      latestRpsGesture: null,
+      autoTriggerCooldown: 0,
+
+      // 迷宮狀態
+      playerGridX: 0,
+      playerGridZ: 0,
+      lastMoveTime: 0,
+      MOVE_COOLDOWN_MS: 800,
+      exploredCount: 1,
+
+      // 良心手勢開啟（State 0）
+      conscienceStartTime: null,
+      conscienceProgress: 0,
+
+      // 雙手打大叉叉離開（State 1 & 2）
+      bigXStartTime: null,
+      bigXProgress: 0,
+
+      HOLD_DURATION_MS: 1500,
+
+      // 隱私畫布狐面與雙手資料
+      foxExpression: 'idle', // 'idle' | 'peaceful' | 'focus' | 'happy' | 'farewell'
+      latestHands: [],       // 支援 1~2 隻手
+      handLookTargetX: 0,
+      handLookTargetY: 0,
+    };
+
+    /**
+     * =========================================================
+     * 2. Web Audio API 程式化「和紙翻頁／彈起／闔書／獲勝」擬音
+     * =========================================================
+     */
+    const PaperFoley = (() => {
+      let ctx = null;
+      let noiseBuffer = null;
+
+      function ensureCtx() {
+        if (APP_STATE.muted) return null;
+        if (!ctx) {
+          ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const len = ctx.sampleRate;
+          noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * 0.55;
+        }
+        if (ctx.state === 'suspended') ctx.resume();
+        return ctx;
+      }
+
+      return {
+        playBookOpen() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            const src = c.createBufferSource();
+            src.buffer = noiseBuffer;
+            const filter = c.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(520, now);
+            filter.frequency.exponentialRampToValueAtTime(2200, now + 0.28);
+            const gain = c.createGain();
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.24, now + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+            src.connect(filter); filter.connect(gain); gain.connect(c.destination);
+            src.start(now); src.stop(now + 0.34);
+          } catch (_) {}
+        },
+
+        playPaperPop() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            const src = c.createBufferSource();
+            src.buffer = noiseBuffer;
+            const filter = c.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(950, now);
+            filter.frequency.exponentialRampToValueAtTime(2450, now + 0.14);
+            filter.Q.value = 1.5;
+            const gain = c.createGain();
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.2, now + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+            src.connect(filter); filter.connect(gain); gain.connect(c.destination);
+            src.start(now); src.stop(now + 0.2);
+
+            const osc = c.createOscillator();
+            const oGain = c.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(175, now + 0.02);
+            osc.frequency.exponentialRampToValueAtTime(340, now + 0.11);
+            oGain.gain.setValueAtTime(0.055, now + 0.02);
+            oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(oGain); oGain.connect(c.destination);
+            osc.start(now + 0.02); osc.stop(now + 0.14);
+          } catch (_) {}
+        },
+
+        playBookClose() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            const src = c.createBufferSource();
+            src.buffer = noiseBuffer;
+            const filter = c.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(1400, now);
+            filter.frequency.exponentialRampToValueAtTime(250, now + 0.28);
+            const gain = c.createGain();
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.26, now + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+            src.connect(filter); filter.connect(gain); gain.connect(c.destination);
+            src.start(now); src.stop(now + 0.34);
+
+            const osc = c.createOscillator();
+            const oGain = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(115, now + 0.14);
+            osc.frequency.exponentialRampToValueAtTime(46, now + 0.3);
+            oGain.gain.setValueAtTime(0.16, now + 0.14);
+            oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+            osc.connect(oGain); oGain.connect(c.destination);
+            osc.start(now + 0.14); osc.stop(now + 0.33);
+          } catch (_) {}
+        },
+
+        playBump() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(140, now);
+            osc.frequency.exponentialRampToValueAtTime(70, now + 0.11);
+            gain.gain.setValueAtTime(0.11, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(gain); gain.connect(c.destination);
+            osc.start(now); osc.stop(now + 0.14);
+          } catch (_) {}
+        },
+
+        playWin() {
+          try {
+            const c = ensureCtx();
+            if (!c) return;
+            const now = c.currentTime;
+            [440, 523.25, 659.25].forEach((freq, idx) => {
+              const osc = c.createOscillator();
+              const gain = c.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+              gain.gain.setValueAtTime(0.1, now + idx * 0.08);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.28);
+              osc.connect(gain); gain.connect(c.destination);
+              osc.start(now + idx * 0.08); osc.stop(now + idx * 0.08 + 0.3);
+            });
+          } catch (_) {}
+        }
+      };
+    })();
+
+    /**
+     * =========================================================
+     * 3. DOM 元素參考
+     * =========================================================
+     */
+    const dom = {
+      coverScreen: document.getElementById('cover-screen'),
+      rpsScreen: document.getElementById('rps-screen'),
+      mazeContainer: document.getElementById('maze-canvas-container'),
+      tiltShiftLayer: document.getElementById('tilt-shift-layer'),
+      mazeHud: document.getElementById('maze-hud'),
+      tileInfoCard: document.getElementById('tile-info-card'),
+      hudCoords: document.getElementById('hud-coords'),
+      hudTileName: document.getElementById('hud-tile-name'),
+      hudTileDesc: document.getElementById('hud-tile-desc'),
+      hudExploredCount: document.getElementById('hud-explored-count'),
+      mazeToast: document.getElementById('maze-toast'),
+
+      cpuHand: document.getElementById('cpu-hand-display'),
+      cpuStatus: document.getElementById('cpu-status-text'),
+      playerHand: document.getElementById('player-hand-display'),
+      rpsMessage: document.getElementById('rps-message'),
+
+      btnCoverOpenFallback: document.getElementById('btn-cover-open-fallback'),
+      btnToggleCamCover: document.getElementById('btn-toggle-cam-cover'),
+      btnToggleCamDock: document.getElementById('btn-toggle-cam-dock'),
+      btnMuteCover: document.getElementById('btn-mute-cover'),
+      btnMuteRps: document.getElementById('btn-mute-rps'),
+      btnMuteMaze: document.getElementById('btn-mute-maze'),
+      btnQuickMaze: document.getElementById('btn-quick-maze'),
+      btnStartRps: document.getElementById('btn-start-rps'),
+      btnExitFromRps: document.getElementById('btn-exit-from-rps'),
+      btnExitFromMaze: document.getElementById('btn-exit-from-maze'),
+
+      video: document.getElementById('webcam-video'),
+      canvas: document.getElementById('webcam-canvas'),
+      camPlaceholder: document.getElementById('cam-placeholder'),
+      camErrorBox: document.getElementById('cam-error-box'),
+      camErrorText: document.getElementById('cam-error-text'),
+      btnCloseCamError: document.getElementById('btn-close-cam-error'),
+      camDot: document.getElementById('cam-dot'),
+      gestureBadge: document.getElementById('gesture-status-badge'),
+
+      holdOverlay: document.getElementById('gesture-hold-overlay'),
+      holdRing: document.getElementById('hold-ring'),
+      holdIcon: document.getElementById('hold-icon'),
+      holdPct: document.getElementById('hold-pct'),
+      holdTitle: document.getElementById('hold-title'),
+      holdSubtitle: document.getElementById('hold-subtitle'),
+
+      bookTransition: document.getElementById('book-transition'),
+      transitionIcon: document.getElementById('transition-icon'),
+      transitionText: document.getElementById('transition-text'),
+    };
+    const camCtx = dom.canvas.getContext('2d');
+
+    /**
+     * =========================================================
+     * 4. 程式化「日本五色和紙」貼圖工坊 (Canvas 2D 快取)
+     * =========================================================
+     */
+    const WashiTextureStudio = (() => {
+      const cache = new Map();
+
+      function addWashiFiber(ctx, w, h, intensity = 14) {
+        const img = ctx.getImageData(0, 0, w, h);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const n = (Math.random() - 0.5) * intensity;
+          d[i] = Math.min(255, Math.max(0, d[i] + n));
+          d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n));
+          d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n));
+        }
+        ctx.putImageData(img, 0, 0);
+
+        ctx.strokeStyle = 'rgba(246, 242, 233, 0.22)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 48; i++) {
+          const x = Math.random() * w;
+          const y = Math.random() * h;
+          const a = Math.random() * Math.PI * 2;
+          const len = 8 + Math.random() * 10;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+          ctx.stroke();
+        }
+      }
+
+      function getWashiTex(key, drawFn, size = 256) {
+        if (cache.has(key)) return cache.get(key);
+        const cvs = document.createElement('canvas');
+        cvs.width = size; cvs.height = size;
+        const c = cvs.getContext('2d');
+        drawFn(c, size);
+        addWashiFiber(c, size, size, 14);
+        c.strokeStyle = 'rgba(246, 242, 233, 0.35)';
+        c.lineWidth = 3;
+        c.strokeRect(2, 2, size - 4, size - 4);
+        const tex = new THREE.CanvasTexture(cvs);
+        tex.anisotropy = 4;
+        cache.set(key, tex);
+        return tex;
+      }
+
+      function getContactShadowTexture() {
+        if (cache.has('contactShadow')) return cache.get('contactShadow');
+        const cvs = document.createElement('canvas');
+        cvs.width = 128; cvs.height = 128;
+        const c = cvs.getContext('2d');
+        const g = c.createRadialGradient(64, 64, 8, 64, 64, 60);
+        g.addColorStop(0, 'rgba(35, 33, 30, 0.38)');
+        g.addColorStop(0.6, 'rgba(31, 78, 95, 0.14)');
+        g.addColorStop(1, 'rgba(35, 33, 30, 0)');
+        c.fillStyle = g;
+        c.fillRect(0, 0, 128, 128);
+        const tex = new THREE.CanvasTexture(cvs);
+        cache.set('contactShadow', tex);
+        return tex;
+      }
+
+      // 9 種日本五色地塊的和紙底板貼圖
+      function getGroundTexture(typeId) {
+        return getWashiTex(`ground_goshiki9_${typeId}`, (c, s) => {
+          const mid = s / 2;
+          const rw = 68;
+          c.fillStyle = GOSHIKI.SHIRO;
+          c.fillRect(0, 0, s, s);
+
+          const drawRoad = (x, y, w, h) => {
+            c.fillStyle = '#FBF8F1';
+            c.fillRect(x, y, w, h);
+            c.strokeStyle = GOSHIKI.KURO;
+            c.lineWidth = 2.5;
+            c.strokeRect(x, y, w, h);
+          };
+
+          if (typeId === 0) {
+            // 1) 朱紅鳥居廣場 (4-way)
+            c.fillStyle = '#E6ECE8';
+            c.fillRect(8, 8, s - 16, s - 16);
+            drawRoad(mid - rw / 2, 0, rw, s);
+            drawRoad(0, mid - rw / 2, s, rw);
+            c.fillStyle = '#FBF8F1';
+            c.beginPath(); c.arc(mid, mid, 54, 0, Math.PI * 2); c.fill();
+            c.strokeStyle = GOSHIKI.KURO; c.lineWidth = 3; c.stroke();
+            c.strokeStyle = GOSHIKI.KI; c.lineWidth = 2;
+            c.beginPath(); c.arc(mid, mid, 44, 0, Math.PI * 2); c.stroke();
+          } else if (typeId === 1) {
+            // 2) 山吹茶屋轉角 (T: S, E, W)
+            c.fillStyle = '#F0EAE0';
+            c.fillRect(8, 8, s - 16, s - 16);
+            drawRoad(0, mid - rw / 2, s, rw);
+            drawRoad(mid - rw / 2, mid, rw, mid);
+            c.fillStyle = GOSHIKI.KURO; c.fillRect(42, 16, s - 84, 74);
+            c.fillStyle = GOSHIKI.KI; c.fillRect(48, 22, s - 96, 62);
+          } else if (typeId === 2) {
+            // 3) 青藍太鼓橋溪流 (Straight: E, W)
+            c.fillStyle = GOSHIKI.AO_INDIGO;
+            c.fillRect(mid - 46, 0, 92, s);
+            c.strokeStyle = 'rgba(246, 242, 233, 0.45)';
+            c.lineWidth = 2;
+            for (let y = 16; y < s; y += 26) {
+              for (let x = mid - 34; x <= mid + 34; x += 22) {
+                c.beginPath(); c.arc(x, y, 11, Math.PI, 0); c.stroke();
+              }
+            }
+            drawRoad(0, mid - rw / 2, mid - 44, rw);
+            drawRoad(mid + 44, mid - rw / 2, mid - 44, rw);
+          } else if (typeId === 3) {
+            // 4) 五重墨塔庭院 (4-way)
+            c.fillStyle = '#EFEBE1';
+            c.fillRect(8, 8, s - 16, s - 16);
+            drawRoad(mid - rw / 2, 0, rw, s);
+            drawRoad(0, mid - rw / 2, s, rw);
+            // 白色枯山水圓環
+            c.fillStyle = '#FBF8F1';
+            c.beginPath(); c.arc(mid, mid, 60, 0, Math.PI * 2); c.fill();
+            c.strokeStyle = GOSHIKI.KURO; c.lineWidth = 2;
+            [36, 46, 56].forEach(r => {
+              c.beginPath(); c.arc(mid, mid, r, 0, Math.PI * 2); c.stroke();
+            });
+          } else if (typeId === 4) {
+            // 5) 枯山水禪院 (T: S, E, W)
+            c.fillStyle = '#FBF8F1';
+            c.fillRect(8, 8, s - 16, s - 16);
+            // 耙紋枯山水波浪線
+            c.strokeStyle = 'rgba(35, 33, 30, 0.28)';
+            c.lineWidth = 2;
+            for (let y = 18; y < 96; y += 12) {
+              c.beginPath();
+              for (let x = 16; x < s - 16; x += 16) {
+                if (x === 16) c.moveTo(x, y);
+                else c.lineTo(x, y + Math.sin(x * 0.12) * 3);
+              }
+              c.stroke();
+            }
+            drawRoad(0, mid - rw / 2, s, rw);
+            drawRoad(mid - rw / 2, mid, rw, mid);
+          } else if (typeId === 5) {
+            // 6) 金閣涼亭曲徑 (L: N, E)
+            c.fillStyle = GOSHIKI.AO_INDIGO;
+            c.fillRect(10, 10, s - 20, s - 20);
+            // 荷葉圓點
+            c.fillStyle = GOSHIKI.AO_TOKIWA;
+            [[54, 195], [84, 210], [48, 165], [190, 200]].forEach(([x, y]) => {
+              c.beginPath(); c.arc(x, y, 14, 0, Math.PI * 2); c.fill();
+            });
+            drawRoad(mid - rw / 2, 0, rw, mid + rw / 2);
+            drawRoad(mid - rw / 2, mid - rw / 2, mid + rw / 2, rw);
+          } else if (typeId === 6) {
+            // 7) 和紙竹林小徑 (Straight: E, W)
+            c.fillStyle = '#E1EAE5';
+            c.fillRect(8, 8, s - 16, s - 16);
+            drawRoad(0, mid - rw / 2, s, rw);
+            // 踏石
+            c.fillStyle = GOSHIKI.KURO;
+            [42, 92, 164, 214].forEach(x => {
+              c.beginPath(); c.ellipse(x, mid, 14, 10, 0, 0, Math.PI * 2); c.fill();
+            });
+          } else if (typeId === 7) {
+            // 8) 朱紅太鼓樓轉角 (L: N, E)
+            c.fillStyle = '#EFE9DD';
+            c.fillRect(8, 8, s - 16, s - 16);
+            drawRoad(mid - rw / 2, 0, rw, mid + rw / 2);
+            drawRoad(mid - rw / 2, mid - rw / 2, mid + rw / 2, rw);
+            // 西南角太鼓樓石基
+            c.fillStyle = GOSHIKI.KURO; c.fillRect(20, 152, 84, 84);
+            c.fillStyle = GOSHIKI.AKA; c.fillRect(26, 158, 72, 72);
+          } else if (typeId === 8) {
+            // 9) 繪馬祈願社 (T: S, E, W)
+            c.fillStyle = '#F2ECE1';
+            c.fillRect(8, 8, s - 16, s - 16);
+            drawRoad(0, mid - rw / 2, s, rw);
+            drawRoad(mid - rw / 2, mid, rw, mid);
+            c.fillStyle = GOSHIKI.KI; c.fillRect(36, 20, s - 72, 64);
+            c.strokeStyle = GOSHIKI.KURO; c.lineWidth = 3; c.strokeRect(36, 20, s - 72, 64);
+          }
+
+          // 立體書中線折痕
+          c.strokeStyle = 'rgba(35, 33, 30, 0.18)';
+          c.setLineDash([6, 5]);
+          c.lineWidth = 1.6;
+          c.beginPath(); c.moveTo(0, mid); c.lineTo(s, mid); c.stroke();
+          c.setLineDash([]);
+        }, 256);
+      }
+
+      // 狐面小旅人主角貼圖
+      function getHeroTexture() {
+        return getWashiTex('hero_kitsune_v2', (c, s) => {
+          c.clearRect(0, 0, s, s);
+          c.fillStyle = GOSHIKI.SHIRO;
+          c.beginPath(); c.roundRect(42, 18, s - 84, s - 28, 36); c.fill();
+          c.strokeStyle = GOSHIKI.KURO; c.lineWidth = 8; c.stroke();
+
+          // 墨黑斗笠 + 山吹金帶
+          c.fillStyle = GOSHIKI.KURO;
+          c.beginPath(); c.moveTo(58, 86); c.lineTo(128, 42); c.lineTo(198, 86); c.closePath(); c.fill();
+          c.fillStyle = GOSHIKI.KI; c.fillRect(88, 76, 80, 10);
+
+          // 狐面
+          c.fillStyle = '#FFFFFF';
+          c.beginPath();
+          c.moveTo(96, 94); c.lineTo(160, 94); c.lineTo(152, 132); c.lineTo(128, 146); c.lineTo(104, 132);
+          c.closePath(); c.fill();
+          c.strokeStyle = GOSHIKI.KURO; c.lineWidth = 4; c.stroke();
+          c.fillStyle = GOSHIKI.AKA; c.fillRect(108, 110, 12, 6); c.fillRect(136, 110, 12, 6);
+          c.fillStyle = GOSHIKI.KI; c.beginPath(); c.arc(128, 102, 4, 0, Math.PI * 2); c.fill();
+
+          // 藍鐵和服 + 朱紅圍巾
+          c.fillStyle = GOSHIKI.AO_INDIGO;
+          c.beginPath(); c.moveTo(90, 150); c.lineTo(166, 150); c.lineTo(176, 224); c.lineTo(80, 224); c.closePath(); c.fill();
+          c.fillStyle = GOSHIKI.AKA; c.fillRect(92, 144, 72, 18); c.fillRect(138, 158, 18, 36);
+        }, 256);
+      }
+
+      return {
+        getContactShadowTexture,
+        getGroundTexture,
+        getHeroTexture,
+        vermilion: () => getWashiTex('g_vermilion', (c, s) => {
+          c.fillStyle = GOSHIKI.AKA; c.fillRect(0, 0, s, s);
+          c.strokeStyle = 'rgba(35,33,30,0.22)'; c.lineWidth = 4; c.strokeRect(4, 4, s - 8, s - 8);
+        }),
+        sumi: () => getWashiTex('g_sumi', (c, s) => {
+          c.fillStyle = GOSHIKI.KURO; c.fillRect(0, 0, s, s);
+          c.strokeStyle = 'rgba(246,242,233,0.2)'; c.lineWidth = 4;
+          for (let y = 24; y < s; y += 32) { c.beginPath(); c.moveTo(0, y); c.lineTo(s, y); c.stroke(); }
+        }),
+        gold: () => getWashiTex('g_gold', (c, s) => {
+          c.fillStyle = GOSHIKI.KI; c.fillRect(0, 0, s, s);
+          c.fillStyle = 'rgba(246,242,233,0.22)';
+          for (let i = 0; i < 14; i++) {
+            c.beginPath(); c.arc(Math.random() * s, Math.random() * s, 18, 0, Math.PI * 2); c.fill();
+          }
+        }),
+        tokiwa: () => getWashiTex('g_tokiwa', (c, s) => {
+          c.fillStyle = GOSHIKI.AO_TOKIWA; c.fillRect(0, 0, s, s);
+          c.strokeStyle = 'rgba(246,242,233,0.24)'; c.lineWidth = 3;
+          for (let y = 24; y < s; y += 36) {
+            for (let x = 24; x < s; x += 48) { c.beginPath(); c.arc(x, y, 18, Math.PI, 0); c.stroke(); }
+          }
+        }),
+        indigo: () => getWashiTex('g_indigo', (c, s) => {
+          c.fillStyle = GOSHIKI.AO_INDIGO; c.fillRect(0, 0, s, s);
+          c.strokeStyle = GOSHIKI.SHIRO; c.lineWidth = 3;
+          for (let y = 20; y < s + 20; y += 28) {
+            const shift = ((y / 28) % 2) * 18;
+            for (let x = -10 + shift; x < s + 20; x += 36) {
+              c.beginPath(); c.arc(x, y, 16, Math.PI, 0); c.stroke();
+            }
+          }
+        }),
+        shoji: () => getWashiTex('g_shoji', (c, s) => {
+          c.fillStyle = GOSHIKI.SHIRO; c.fillRect(0, 0, s, s);
+          c.strokeStyle = GOSHIKI.KURO; c.lineWidth = 5;
+          for (let x = 32; x < s; x += 48) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, s); c.stroke(); }
+          for (let y = 32; y < s; y += 48) { c.beginPath(); c.moveTo(0, y); c.lineTo(s, y); c.stroke(); }
+        }),
+        bamboo: () => getWashiTex('g_bamboo', (c, s) => {
+          c.fillStyle = GOSHIKI.AO_TOKIWA; c.fillRect(0, 0, s, s);
+          c.fillStyle = GOSHIKI.KURO;
+          for (let y = 36; y < s; y += 54) c.fillRect(0, y, s, 6);
+          c.fillStyle = 'rgba(246,242,233,0.25)';
+          c.fillRect(14, 0, 16, s);
+        }),
+        emaRack: () => getWashiTex('g_ema', (c, s) => {
+          c.fillStyle = GOSHIKI.SHIRO; c.fillRect(0, 0, s, s);
+          c.strokeStyle = GOSHIKI.KURO; c.lineWidth = 8; c.strokeRect(4, 4, s - 8, s - 8);
+          const colors = [GOSHIKI.AO_INDIGO, GOSHIKI.AKA, GOSHIKI.KI, GOSHIKI.SHIRO, GOSHIKI.KURO];
+          for (let row = 0; row < 3; row++) {
+            for (let col = 0; col < 5; col++) {
+              c.fillStyle = colors[(row + col) % 5];
+              const x = 18 + col * 45;
+              const y = 26 + row * 72;
+              c.fillRect(x, y, 34, 48);
+              c.strokeStyle = GOSHIKI.KURO; c.lineWidth = 2; c.strokeRect(x, y, 34, 48);
+            }
+          }
+        }),
+        cloud: () => getWashiTex('g_cloud', (c, s) => {
+          c.fillStyle = GOSHIKI.SHIRO; c.fillRect(0, 0, s, s);
+          c.strokeStyle = GOSHIKI.KI; c.lineWidth = 6; c.strokeRect(8, 8, s - 16, s - 16);
+        })
+      };
+    })();
+
+    /**
+     * =========================================================
+     * 5. 9 種日本五色立體書地塊定義（無限拼接矩陣）
+     * =========================================================
+     */
+    const TILE_SIZE = 6.4;
+    const BASE_TILE_TYPES = [
+      {
+        id: 0, name: '朱紅鳥居廣場',
+        desc: '朱紅紙雕鳥居、石燈籠與常盤青松（十字）',
+        openings: { N: 1, S: 1, E: 1, W: 1 }, rotations: [0]
+      },
+      {
+        id: 1, name: '山吹茶屋轉角',
+        desc: '山吹金茶屋、靛青暖簾與朱紅紙傘（T 字）',
+        openings: { N: 0, S: 1, E: 1, W: 1 }, rotations: [0, 1, 2, 3]
+      },
+      {
+        id: 2, name: '青藍太鼓橋溪流',
+        desc: '朱紅金飾太鼓橋、靛青紙浪與和紙浮雲（直線）',
+        openings: { N: 0, S: 0, E: 1, W: 1 }, rotations: [0, 1]
+      },
+      {
+        id: 3, name: '五重墨塔庭院',
+        desc: '墨黑與山吹金五重紙塔、胡粉白禪石環（十字）',
+        openings: { N: 1, S: 1, E: 1, W: 1 }, rotations: [0]
+      },
+      {
+        id: 4, name: '枯山水禪院',
+        desc: '胡粉白耙紋沙浪、墨黑摺紙山石與青松盆景（T 字）',
+        openings: { N: 0, S: 1, E: 1, W: 1 }, rotations: [0, 1, 2, 3]
+      },
+      {
+        id: 5, name: '金閣涼亭曲徑',
+        desc: '山吹金涼亭轉角、朱紅欄杆與靛青蓮池（L 轉角）',
+        openings: { N: 1, E: 1, S: 0, W: 0 }, rotations: [0, 1, 2, 3]
+      },
+      {
+        id: 6, name: '和紙竹林小徑',
+        desc: '高聳常盤青紙竹、墨黑踏石與竹葉剪影（直線）',
+        openings: { N: 0, S: 0, E: 1, W: 1 }, rotations: [0, 1]
+      },
+      {
+        id: 7, name: '朱紅太鼓樓轉角',
+        desc: '二層朱紅太鼓樓、胡粉白紙燈籠與墨黑飛簷（L 轉角）',
+        openings: { N: 1, E: 1, S: 0, W: 0 }, rotations: [0, 1, 2, 3]
+      },
+      {
+        id: 8, name: '繪馬祈願社',
+        desc: '五色祈願繪馬架、朱紅注連繩拱門與迷你狐神（T 字）',
+        openings: { N: 0, S: 1, E: 1, W: 1 }, rotations: [0, 1, 2, 3]
+      }
+    ];
+
+    function rotateOpenings(op, quarterTurns) {
+      let cur = { ...op };
+      for (let i = 0; i < quarterTurns; i++) {
+        cur = { N: cur.W, E: cur.N, S: cur.E, W: cur.S };
+      }
+      return cur;
+    }
+
+    const ORIENTED_VARIANTS = [];
+    BASE_TILE_TYPES.forEach(t => {
+      t.rotations.forEach(rot => {
+        ORIENTED_VARIANTS.push({
+          baseType: t,
+          rotation: rot,
+          openings: rotateOpenings(t.openings, rot)
+        });
+      });
+    });
+
+    /**
+     * =========================================================
+     * 6. Three.js 微縮和紙立體書場景與 9 種景物建構
+     * =========================================================
+     */
+    let scene, camera, renderer, heroGroup;
+    let mazeInitialized = false;
+    const tileMap = new Map();
+    const heroTargetPos = new THREE.Vector3(0, 0, 0);
+    let heroTargetRotY = 0;
+    let sumiCutEdgeMat = null;
+
+    function makeWashiCard(w, h, thickness, frontTex, castShadow = true) {
+      if (!sumiCutEdgeMat) sumiCutEdgeMat = new THREE.MeshLambertMaterial({ color: 0x23211E });
+      const faceMat = new THREE.MeshLambertMaterial({ map: frontTex });
+      const mats = [sumiCutEdgeMat, sumiCutEdgeMat, sumiCutEdgeMat, sumiCutEdgeMat, faceMat, faceMat];
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, thickness), mats);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    function makeContactShadow(w, d) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: WashiTextureStudio.getContactShadowTexture(),
+        transparent: true, depthWrite: false
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.02;
+      return mesh;
+    }
+
+    function initThreeScene() {
+      if (mazeInitialized) return;
+      mazeInitialized = true;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xF6F2E9);
+      scene.fog = new THREE.FogExp2(0xF6F2E9, 0.017);
+
+      camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(0, 17.5, 16.5);
+      camera.lookAt(0, 0.5, 0);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      dom.mazeContainer.appendChild(renderer.domElement);
+
+      scene.add(new THREE.HemisphereLight(0xFFFDF8, 0xD8D0C2, 0.9));
+      const sun = new THREE.DirectionalLight(0xFFF3DC, 0.78);
+      sun.position.set(14, 24, 16);
+      sun.castShadow = true;
+      sun.shadow.mapSize.width = 512;
+      sun.shadow.mapSize.height = 512;
+      sun.shadow.camera.near = 5;
+      sun.shadow.camera.far = 65;
+      const d = 18;
+      sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
+      sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+      sun.shadow.bias = -0.001;
+      scene.add(sun);
+
+      heroGroup = createPaperHero();
+      scene.add(heroGroup);
+
+      window.addEventListener('resize', () => {
+        if (!renderer || !camera) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animateThree();
+    }
+
+    function createPaperHero() {
+      const group = new THREE.Group();
+      const card = makeWashiCard(1.05, 1.38, 0.09, WashiTextureStudio.getHeroTexture(), true);
+      card.position.y = 0.74;
+      group.add(card);
+
+      const stand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.48, 0.08, 16),
+        new THREE.MeshLambertMaterial({ color: 0x23211E })
+      );
+      stand.position.y = 0.05;
+      group.add(stand);
+      group.add(makeContactShadow(1.3, 1.3));
+      return group;
+    }
+
+    function addHingedProp(parentGroup, hingedList, x, z, delay, windAmp, buildFn) {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, 0.04, z);
+      pivot.rotation.x = -Math.PI / 2;
+      buildFn(pivot);
+      parentGroup.add(pivot);
+
+      const shadow = makeContactShadow(1.8, 1.6);
+      shadow.position.set(x, 0.02, z);
+      shadow.material.opacity = 0;
+      parentGroup.add(shadow);
+
+      hingedList.push({
+        pivot, shadow,
+        angle: -Math.PI / 2, velocity: 0,
+        delay, windAmp,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function buildSlottedJapaneseTree(pivot, scale = 1, isGold = false) {
+      const leafTex = isGold ? WashiTextureStudio.gold() : WashiTextureStudio.tokiwa();
+      const trunk = makeWashiCard(0.22 * scale, 0.68 * scale, 0.07, WashiTextureStudio.sumi());
+      trunk.position.y = 0.34 * scale;
+      pivot.add(trunk);
+
+      [0, Math.PI / 2].forEach(rotY => {
+        const l1 = makeWashiCard(1.22 * scale, 0.78 * scale, 0.07, leafTex);
+        l1.position.y = 0.94 * scale; l1.rotation.y = rotY; pivot.add(l1);
+        const l2 = makeWashiCard(0.84 * scale, 0.66 * scale, 0.07, leafTex);
+        l2.position.y = 1.5 * scale; l2.rotation.y = rotY; pivot.add(l2);
+      });
+    }
+
+    /**
+     * 9 種日本五色立體書地塊景物建構
+     */
+    function buildGoshikiTileProps(typeId, rotGroup, hingedList) {
+      if (typeId === 0) {
+        // 1) 朱紅鳥居廣場
+        addHingedProp(rotGroup, hingedList, 0, -2.05, 0.0, 0.008, (p) => {
+          const red = WashiTextureStudio.vermilion();
+          const sumi = WashiTextureStudio.sumi();
+          const gold = WashiTextureStudio.gold();
+          const pL = makeWashiCard(0.36, 2.05, 0.16, red); pL.position.set(-1.15, 1.02, 0); p.add(pL);
+          const pR = makeWashiCard(0.36, 2.05, 0.16, red); pR.position.set(1.15, 1.02, 0); p.add(pR);
+          const nuki = makeWashiCard(2.9, 0.28, 0.14, red); nuki.position.set(0, 1.62, 0.02); p.add(nuki);
+          const kasagi = makeWashiCard(3.45, 0.36, 0.2, sumi); kasagi.position.set(0, 2.15, 0.04); p.add(kasagi);
+          const tablet = makeWashiCard(0.46, 0.56, 0.18, gold); tablet.position.set(0, 1.85, 0.06); p.add(tablet);
+        });
+        addHingedProp(rotGroup, hingedList, -2.1, 1.9, 0.08, 0.032, (p) => buildSlottedJapaneseTree(p, 1.0, false));
+        addHingedProp(rotGroup, hingedList, 2.05, 1.9, 0.15, 0.04, (p) => {
+          const post = makeWashiCard(0.16, 1.1, 0.1, WashiTextureStudio.sumi()); post.position.y = 0.55; p.add(post);
+          const lantern = makeWashiCard(0.48, 0.54, 0.22, WashiTextureStudio.gold()); lantern.position.y = 1.24; p.add(lantern);
+          const cap = makeWashiCard(0.66, 0.16, 0.26, WashiTextureStudio.sumi()); cap.position.y = 1.58; p.add(cap);
+        });
+      } else if (typeId === 1) {
+        // 2) 山吹茶屋轉角
+        addHingedProp(rotGroup, hingedList, 0, -1.78, 0.0, 0.006, (p) => {
+          const wall = makeWashiCard(2.3, 1.42, 1.42, WashiTextureStudio.shoji()); wall.position.set(0, 0.71, 0); p.add(wall);
+          const roofL = makeWashiCard(2.75, 1.18, 0.1, WashiTextureStudio.gold()); roofL.position.set(0, 1.68, -0.44); roofL.rotation.x = -Math.PI / 4; p.add(roofL);
+          const roofR = makeWashiCard(2.75, 1.18, 0.1, WashiTextureStudio.gold()); roofR.position.set(0, 1.68, 0.44); roofR.rotation.x = Math.PI / 4; p.add(roofR);
+          const noren = makeWashiCard(1.1, 0.48, 0.06, WashiTextureStudio.indigo()); noren.position.set(0, 0.92, 0.78); p.add(noren);
+        });
+        addHingedProp(rotGroup, hingedList, 2.1, -1.65, 0.09, 0.036, (p) => buildSlottedJapaneseTree(p, 0.92, true));
+        addHingedProp(rotGroup, hingedList, -2.05, -1.65, 0.15, 0.026, (p) => {
+          const pole = makeWashiCard(0.12, 1.2, 0.08, WashiTextureStudio.sumi()); pole.position.y = 0.6; p.add(pole);
+          const c1 = makeWashiCard(1.35, 0.36, 0.12, WashiTextureStudio.vermilion()); c1.position.y = 1.22; p.add(c1);
+          const c2 = makeWashiCard(1.35, 0.36, 0.12, WashiTextureStudio.vermilion()); c2.position.y = 1.22; c2.rotation.y = Math.PI / 2; p.add(c2);
+        });
+      } else if (typeId === 2) {
+        // 3) 青藍太鼓橋溪流
+        addHingedProp(rotGroup, hingedList, 0, 0, 0.0, 0.005, (p) => {
+          const red = WashiTextureStudio.vermilion();
+          const gold = WashiTextureStudio.gold();
+          const deck = makeWashiCard(2.9, 0.16, 1.75, red); deck.position.set(0, 0.36, 0); p.add(deck);
+          [-0.86, 0.86].forEach(zOff => {
+            const rail = makeWashiCard(2.85, 0.44, 0.08, red); rail.position.set(0, 0.66, zOff); p.add(rail);
+            [-1.3, 0, 1.3].forEach(xOff => {
+              const post = makeWashiCard(0.18, 0.24, 0.18, gold); post.position.set(xOff, 0.94, zOff); p.add(post);
+            });
+          });
+        });
+        addHingedProp(rotGroup, hingedList, 0, -2.15, 0.08, 0.032, (p) => {
+          const wave = makeWashiCard(1.95, 0.56, 0.07, WashiTextureStudio.indigo()); wave.position.set(0, 0.26, 0); p.add(wave);
+          const cloud = makeWashiCard(1.25, 0.48, 0.07, WashiTextureStudio.cloud(), false); cloud.position.set(0.85, 2.08, -0.1); p.add(cloud);
+        });
+        addHingedProp(rotGroup, hingedList, 0, 2.15, 0.14, 0.032, (p) => {
+          const wave2 = makeWashiCard(1.95, 0.5, 0.07, WashiTextureStudio.indigo()); wave2.position.set(0, 0.24, 0); p.add(wave2);
+        });
+      } else if (typeId === 3) {
+        // 4) 五重墨塔庭院 (4-way)
+        addHingedProp(rotGroup, hingedList, -1.95, -1.95, 0.0, 0.01, (p) => {
+          const sumi = WashiTextureStudio.sumi();
+          const gold = WashiTextureStudio.gold();
+          for (let tier = 0; tier < 5; tier++) {
+            const w = 1.45 - tier * 0.18;
+            const y = 0.28 + tier * 0.46;
+            const body = makeWashiCard(w * 0.72, 0.34, w * 0.72, tier % 2 === 0 ? sumi : gold);
+            body.position.y = y; p.add(body);
+            const eave = makeWashiCard(w * 1.15, 0.12, w * 1.15, sumi);
+            eave.position.y = y + 0.2; p.add(eave);
+          }
+          const spire = makeWashiCard(0.12, 0.65, 0.12, gold);
+          spire.position.y = 2.75; p.add(spire);
+        });
+        addHingedProp(rotGroup, hingedList, 2.05, 1.95, 0.1, 0.03, (p) => buildSlottedJapaneseTree(p, 0.9, false));
+      } else if (typeId === 4) {
+        // 5) 枯山水禪院 (T: S, E, W)
+        addHingedProp(rotGroup, hingedList, -0.7, -1.85, 0.0, 0.005, (p) => {
+          // 墨黑摺紙山石群
+          const r1 = makeWashiCard(1.25, 0.95, 0.55, WashiTextureStudio.sumi()); r1.position.set(0, 0.46, 0); r1.rotation.z = 0.12; p.add(r1);
+          const r2 = makeWashiCard(0.85, 0.62, 0.42, WashiTextureStudio.sumi()); r2.position.set(0.85, 0.3, 0.15); r2.rotation.z = -0.15; p.add(r2);
+        });
+        addHingedProp(rotGroup, hingedList, 1.65, -1.8, 0.09, 0.035, (p) => buildSlottedJapaneseTree(p, 0.88, false));
+        addHingedProp(rotGroup, hingedList, -2.1, -1.7, 0.15, 0.02, (p) => {
+          const stone = makeWashiCard(0.55, 0.72, 0.22, WashiTextureStudio.shoji()); stone.position.y = 0.36; p.add(stone);
+        });
+      } else if (typeId === 5) {
+        // 6) 金閣涼亭曲徑 (L: N, E)
+        addHingedProp(rotGroup, hingedList, -1.65, 1.65, 0.0, 0.008, (p) => {
+          const gold = WashiTextureStudio.gold();
+          const red = WashiTextureStudio.vermilion();
+          const sumi = WashiTextureStudio.sumi();
+          const base = makeWashiCard(1.9, 1.25, 1.6, gold); base.position.y = 0.64; p.add(base);
+          const roof = makeWashiCard(2.35, 0.28, 2.0, sumi); roof.position.y = 1.4; p.add(roof);
+          const top = makeWashiCard(1.35, 0.72, 1.15, gold); top.position.y = 1.88; p.add(top);
+          const roof2 = makeWashiCard(1.75, 0.22, 1.5, sumi); roof2.position.y = 2.34; p.add(roof2);
+          const rail = makeWashiCard(2.1, 0.28, 0.08, red); rail.position.set(0, 0.32, -0.92); p.add(rail);
+        });
+        addHingedProp(rotGroup, hingedList, 1.95, 1.95, 0.12, 0.03, (p) => {
+          const wave = makeWashiCard(1.4, 0.45, 0.07, WashiTextureStudio.indigo()); wave.position.y = 0.22; p.add(wave);
+        });
+      } else if (typeId === 6) {
+        // 7) 和紙竹林小徑 (Straight: E, W)
+        const bambooCoords = [[-2.0, -2.0], [-0.7, -2.1], [0.8, -1.95], [2.0, -2.05], [-1.8, 2.05], [0.2, 2.1], [1.9, 1.95]];
+        bambooCoords.forEach(([bx, bz], idx) => {
+          addHingedProp(rotGroup, hingedList, bx, bz, idx * 0.03, 0.042, (p) => {
+            const h = 2.0 + (idx % 3) * 0.45;
+            const stalk = makeWashiCard(0.24, h, 0.12, WashiTextureStudio.bamboo());
+            stalk.position.y = h / 2; p.add(stalk);
+            const leaf = makeWashiCard(0.75, 0.32, 0.05, WashiTextureStudio.tokiwa());
+            leaf.position.set(0.32, h - 0.35, 0.05); leaf.rotation.z = 0.28; p.add(leaf);
+          });
+        });
+      } else if (typeId === 7) {
+        // 8) 朱紅太鼓樓轉角 (L: N, E)
+        addHingedProp(rotGroup, hingedList, -1.65, 1.65, 0.0, 0.008, (p) => {
+          const red = WashiTextureStudio.vermilion();
+          const sumi = WashiTextureStudio.sumi();
+          const shoji = WashiTextureStudio.shoji();
+          const f1 = makeWashiCard(1.85, 1.15, 1.65, red); f1.position.y = 0.58; p.add(f1);
+          const e1 = makeWashiCard(2.3, 0.22, 2.1, sumi); e1.position.y = 1.24; p.add(e1);
+          const f2 = makeWashiCard(1.35, 0.95, 1.25, red); f2.position.y = 1.78; p.add(f2);
+          const e2 = makeWashiCard(1.85, 0.24, 1.7, sumi); e2.position.y = 2.34; p.add(e2);
+          const lantern = makeWashiCard(0.38, 0.52, 0.24, shoji); lantern.position.set(0, 0.85, -0.95); p.add(lantern);
+        });
+        addHingedProp(rotGroup, hingedList, -1.9, -1.9, 0.11, 0.03, (p) => buildSlottedJapaneseTree(p, 0.85, false));
+      } else if (typeId === 8) {
+        // 9) 繪馬祈願社 (T: S, E, W)
+        addHingedProp(rotGroup, hingedList, 0, -1.85, 0.0, 0.008, (p) => {
+          const rack = makeWashiCard(2.45, 1.55, 0.16, WashiTextureStudio.emaRack());
+          rack.position.y = 0.82; p.add(rack);
+          const roof = makeWashiCard(2.8, 0.28, 0.45, WashiTextureStudio.vermilion());
+          roof.position.y = 1.72; p.add(roof);
+        });
+        addHingedProp(rotGroup, hingedList, -2.05, -1.75, 0.1, 0.025, (p) => {
+          // 迷你白狐守護剪紙
+          const fox = makeWashiCard(0.75, 1.05, 0.1, WashiTextureStudio.getHeroTexture());
+          fox.position.y = 0.52; p.add(fox);
+        });
+        addHingedProp(rotGroup, hingedList, 2.05, -1.75, 0.14, 0.03, (p) => buildSlottedJapaneseTree(p, 0.85, true));
+      }
+    }
+
+    function createMazeTile(gx, gz, variant) {
+      const root = new THREE.Group();
+      root.position.set(gx * TILE_SIZE, 0, gz * TILE_SIZE);
+
+      const rotGroup = new THREE.Group();
+      rotGroup.rotation.y = -variant.rotation * (Math.PI / 2);
+      root.add(rotGroup);
+
+      if (!sumiCutEdgeMat) sumiCutEdgeMat = new THREE.MeshLambertMaterial({ color: 0x23211E });
+      const topMat = new THREE.MeshLambertMaterial({ map: WashiTextureStudio.getGroundTexture(variant.baseType.id) });
+      const baseMats = [sumiCutEdgeMat, sumiCutEdgeMat, topMat, sumiCutEdgeMat, sumiCutEdgeMat, sumiCutEdgeMat];
+      const baseCard = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE - 0.16, 0.26, TILE_SIZE - 0.16), baseMats);
+      baseCard.position.y = -0.13;
+      baseCard.receiveShadow = true;
+      rotGroup.add(baseCard);
+
+      const hingedList = [];
+      buildGoshikiTileProps(variant.baseType.id, rotGroup, hingedList);
+
+      scene.add(root);
+      const tileData = {
+        gx, gz, variant, root, hingedList,
+        visited: false, targetStanding: false, triggerTime: 0
+      };
+      tileMap.set(`${gx},${gz}`, tileData);
+      return tileData;
+    }
+
+    function ensureTileAt(gx, gz) {
+      const key = `${gx},${gz}`;
+      if (tileMap.has(key)) return tileMap.get(key);
+      if (gx === 0 && gz === 0) return createMazeTile(0, 0, ORIENTED_VARIANTS[0]);
+
+      const req = { N: null, S: null, E: null, W: null };
+      const north = tileMap.get(`${gx},${gz - 1}`);
+      const south = tileMap.get(`${gx},${gz + 1}`);
+      const east  = tileMap.get(`${gx + 1},${gz}`);
+      const west  = tileMap.get(`${gx - 1},${gz}`);
+
+      if (north) req.N = north.variant.openings.S;
+      if (south) req.S = south.variant.openings.N;
+      if (east)  req.E = east.variant.openings.W;
+      if (west)  req.W = west.variant.openings.E;
+
+      let candidates = ORIENTED_VARIANTS.filter(v =>
+        (req.N === null || v.openings.N === req.N) &&
+        (req.S === null || v.openings.S === req.S) &&
+        (req.E === null || v.openings.E === req.E) &&
+        (req.W === null || v.openings.W === req.W)
+      );
+
+      if (candidates.length === 0) {
+        candidates = ORIENTED_VARIANTS.filter(v =>
+          (req.N !== 1 || v.openings.N === 1) &&
+          (req.S !== 1 || v.openings.S === 1) &&
+          (req.E !== 1 || v.openings.E === 1) &&
+          (req.W !== 1 || v.openings.W === 1)
+        );
+      }
+
+      if (candidates.length === 0) candidates = [ORIENTED_VARIANTS[0]];
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      return createMazeTile(gx, gz, chosen);
+    }
+
+    function updateMazeAroundPlayer() {
+      const px = APP_STATE.playerGridX;
+      const pz = APP_STATE.playerGridZ;
+      const nowSec = performance.now() / 1000;
+
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dz = -2; dz <= 2; dz++) ensureTileAt(px + dx, pz + dz);
+      }
+
+      tileMap.forEach(tile => {
+        const dist = Math.abs(tile.gx - px) + Math.abs(tile.gz - pz);
+        if (dist === 0) {
+          if (!tile.visited) { tile.visited = true; APP_STATE.exploredCount++; }
+          if (!tile.targetStanding) { tile.targetStanding = true; tile.triggerTime = nowSec; }
+        } else if (dist > 2) {
+          if (tile.targetStanding) { tile.targetStanding = false; tile.triggerTime = nowSec; }
+        }
+      });
+
+      heroTargetPos.set(px * TILE_SIZE, 0, pz * TILE_SIZE);
+      updateMazeHUD();
+    }
+
+    function tryMovePlayer(dir) {
+      if (APP_STATE.mode !== 'MAZE') return;
+      const now = performance.now();
+      if (now - APP_STATE.lastMoveTime < APP_STATE.MOVE_COOLDOWN_MS) return;
+
+      const currentTile = tileMap.get(`${APP_STATE.playerGridX},${APP_STATE.playerGridZ}`);
+      if (!currentTile) return;
+
+      if (!currentTile.variant.openings[dir]) {
+        APP_STATE.lastMoveTime = now - 350;
+        PaperFoley.playBump();
+        showMazeToast('🧱 這邊是和紙景觀沒有路喔，換個方向試試！');
+        dom.tileInfoCard.classList.remove('shake-feedback');
+        void dom.tileInfoCard.offsetWidth;
+        dom.tileInfoCard.classList.add('shake-feedback');
+        return;
+      }
+
+      APP_STATE.lastMoveTime = now;
+      if (dir === 'N') { APP_STATE.playerGridZ -= 1; heroTargetRotY = 0; }
+      if (dir === 'S') { APP_STATE.playerGridZ += 1; heroTargetRotY = Math.PI; }
+      if (dir === 'E') { APP_STATE.playerGridX += 1; heroTargetRotY = -Math.PI / 2; }
+      if (dir === 'W') { APP_STATE.playerGridX -= 1; heroTargetRotY = Math.PI / 2; }
+
+      PaperFoley.playPaperPop();
+      updateMazeAroundPlayer();
+      const label = { N: '往前', S: '往後', E: '往右', W: '往左' }[dir];
+      showMazeToast(`⛩️ ${label}走一步，五色紙雕彈起來了！`);
+    }
+
+    function updateMazeHUD() {
+      const tile = tileMap.get(`${APP_STATE.playerGridX},${APP_STATE.playerGridZ}`);
+      if (!tile) return;
+
+      dom.hudCoords.textContent = `(${tile.gx}, ${tile.gz})`;
+      dom.hudTileName.textContent = tile.variant.baseType.name;
+      dom.hudTileDesc.textContent = tile.variant.baseType.desc;
+      dom.hudExploredCount.textContent = APP_STATE.exploredCount;
+
+      ['N', 'S', 'E', 'W'].forEach(d => {
+        const el = document.getElementById(`dir-badge-${d}`);
+        if (tile.variant.openings[d]) {
+          el.className = 'py-1 rounded-lg bg-[#2A6F68]/15 text-[#2A6F68]';
+        } else {
+          el.className = 'py-1 rounded-lg bg-[#23211E]/10 text-[#23211E]/40 line-through';
+        }
+      });
+    }
+
+    let toastTimer = null;
+    function showMazeToast(msg) {
+      dom.mazeToast.textContent = msg;
+      dom.mazeToast.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { dom.mazeToast.style.opacity = '0'; }, 1500);
+    }
+
+    function resetMazeWorld() {
+      tileMap.forEach(tile => scene.remove(tile.root));
+      tileMap.clear();
+      APP_STATE.playerGridX = 0;
+      APP_STATE.playerGridZ = 0;
+      APP_STATE.exploredCount = 0;
+      heroGroup.position.set(0, 0, 0);
+      heroTargetPos.set(0, 0, 0);
+      camera.position.set(0, 17.5, 16.5);
+      updateMazeAroundPlayer();
+    }
+
+    let lastFrameTime = performance.now();
+    function animateThree() {
+      requestAnimationFrame(animateThree);
+      if (APP_STATE.mode !== 'MAZE' && APP_STATE.mode !== 'TRANSITION') return;
+
+      const nowMs = performance.now();
+      const nowSec = nowMs / 1000;
+      const dt = Math.min((nowMs - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = nowMs;
+
+      tileMap.forEach(tile => {
+        const elapsedSinceTrigger = nowSec - tile.triggerTime;
+        tile.hingedList.forEach(h => {
+          const shouldStand = tile.targetStanding && elapsedSinceTrigger >= h.delay;
+          const targetAngle = shouldStand ? 0 : -Math.PI / 2;
+
+          const stiffness = shouldStand ? 85 : 34;
+          const damping = shouldStand ? 10.5 : 9.5;
+          const accel = (targetAngle - h.angle) * stiffness - h.velocity * damping;
+          h.velocity += accel * dt;
+          h.angle += h.velocity * dt;
+
+          if (h.angle < -Math.PI / 2) { h.angle = -Math.PI / 2; h.velocity = 0; }
+
+          const standFactor = Math.max(0, 1 + h.angle / (Math.PI / 2));
+          const sway = Math.sin(nowSec * 1.9 + h.phase) * h.windAmp * standFactor;
+          h.pivot.rotation.x = h.angle + sway;
+          h.shadow.material.opacity = standFactor * 0.85;
+        });
+      });
+
+      if (heroGroup) {
+        heroGroup.position.lerp(heroTargetPos, 0.15);
+        const moveDist = heroGroup.position.distanceTo(heroTargetPos);
+        heroGroup.position.y = Math.sin(Math.min(moveDist, 1) * Math.PI) * 0.5;
+        const diff = heroTargetRotY - heroGroup.rotation.y;
+        heroGroup.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * 0.16;
+      }
+
+      const camGoalX = heroGroup.position.x;
+      const camGoalZ = heroGroup.position.z + 16.5;
+      camera.position.x += (camGoalX - camera.position.x) * 0.08;
+      camera.position.z += (camGoalZ - camera.position.z) * 0.08;
+      camera.position.y = 17.5;
+      camera.lookAt(heroGroup.position.x, 0.5, heroGroup.position.z);
+
+      renderer.render(scene, camera);
+    }
+
+    /**
+     * =========================================================
+     * 7. 遊戲三大狀態切換（封面 ⇄ 猜拳 ⇄ 迷宮）
+     * =========================================================
+     */
+    function openGameFromCover() {
+      if (APP_STATE.mode !== 'COVER') return;
+      APP_STATE.mode = 'TRANSITION';
+      hideHoldOverlay();
+
+      dom.transitionIcon.textContent = '📖';
+      dom.transitionText.textContent = '良心感應完成！正在翻開立體書...';
+      dom.bookTransition.style.opacity = '1';
+      PaperFoley.playBookOpen();
+
+      setTimeout(() => {
+        dom.coverScreen.classList.add('hidden');
+        dom.rpsScreen.classList.remove('hidden');
+        APP_STATE.mode = 'RPS';
+        APP_STATE.rpsBusy = false;
+        APP_STATE.foxExpression = 'idle';
+        APP_STATE.autoTriggerCooldown = performance.now() + 1200;
+        dom.cpuHand.textContent = '🦊';
+        dom.cpuStatus.textContent = '猜贏我，就為你展開九種和風立體景致！';
+        dom.playerHand.textContent = '✋';
+        dom.rpsMessage.textContent = '舉手穩定比出剪刀石頭布自動倒數，或點擊紙卡出拳';
+
+        setTimeout(() => { dom.bookTransition.style.opacity = '0'; }, 240);
+      }, 540);
+    }
+
+    function enterMazeMode() {
+      if (APP_STATE.mode === 'MAZE' || APP_STATE.mode === 'TRANSITION') return;
+      APP_STATE.mode = 'TRANSITION';
+      hideHoldOverlay();
+
+      dom.transitionIcon.textContent = '⛩️';
+      dom.transitionText.textContent = '猜拳勝利！展開九景五色立體迷宮...';
+      dom.bookTransition.style.opacity = '1';
+      PaperFoley.playPaperPop();
+
+      initThreeScene();
+      resetMazeWorld();
+
+      setTimeout(() => {
+        dom.rpsScreen.classList.add('hidden');
+        dom.mazeContainer.classList.remove('hidden');
+        dom.tiltShiftLayer.classList.remove('hidden');
+        dom.mazeHud.classList.remove('hidden');
+        APP_STATE.mode = 'MAZE';
+        APP_STATE.foxExpression = 'idle';
+        PaperFoley.playPaperPop();
+
+        setTimeout(() => { dom.bookTransition.style.opacity = '0'; }, 240);
+      }, 600);
+    }
+
+    function exitToCover() {
+      if (APP_STATE.mode !== 'RPS' && APP_STATE.mode !== 'MAZE') return;
+      const wasInMaze = APP_STATE.mode === 'MAZE';
+      APP_STATE.mode = 'TRANSITION';
+      hideHoldOverlay();
+      clearInterval(APP_STATE.rpsCountdownTimer);
+
+      if (wasInMaze) {
+        const nowSec = performance.now() / 1000;
+        tileMap.forEach(tile => { tile.targetStanding = false; tile.triggerTime = nowSec; });
+      }
+      PaperFoley.playBookClose();
+
+      setTimeout(() => {
+        dom.transitionIcon.textContent = '📕';
+        dom.transitionText.textContent = '正在闔上立體書，回到封面...';
+        dom.bookTransition.style.opacity = '1';
+
+        setTimeout(() => {
+          dom.mazeContainer.classList.add('hidden');
+          dom.tiltShiftLayer.classList.add('hidden');
+          dom.mazeHud.classList.add('hidden');
+          dom.rpsScreen.classList.add('hidden');
+          dom.coverScreen.classList.remove('hidden');
+
+          APP_STATE.mode = 'COVER';
+          APP_STATE.rpsBusy = false;
+          APP_STATE.foxExpression = 'idle';
+
+          setTimeout(() => { dom.bookTransition.style.opacity = '0'; }, 240);
+        }, 520);
+      }, wasInMaze ? 440 : 100);
+    }
+
+    /**
+     * =========================================================
+     * 8. 猜拳大廳邏輯
+     * =========================================================
+     */
+    const RPS_MAP = {
+      rock:     { emoji: '✊', label: '石頭' },
+      scissors: { emoji: '✌️', label: '剪刀' },
+      paper:    { emoji: '🖐️', label: '布' }
+    };
+
+    function resolveRPS(playerChoice) {
+      const choices = ['rock', 'scissors', 'paper'];
+      const cpuChoice = choices[Math.floor(Math.random() * 3)];
+
+      dom.playerHand.textContent = RPS_MAP[playerChoice].emoji;
+      dom.cpuHand.textContent = RPS_MAP[cpuChoice].emoji;
+
+      if (playerChoice === cpuChoice) {
+        dom.cpuStatus.textContent = `我也出${RPS_MAP[cpuChoice].label}，平手！`;
+        dom.rpsMessage.textContent = '🤝 平手！2 秒後再來一局';
+        PaperFoley.playBump();
+        scheduleNextRPS();
+      } else if (
+        (playerChoice === 'rock' && cpuChoice === 'scissors') ||
+        (playerChoice === 'scissors' && cpuChoice === 'paper') ||
+        (playerChoice === 'paper' && cpuChoice === 'rock')
+      ) {
+        dom.cpuStatus.textContent = `我出${RPS_MAP[cpuChoice].label}... 你贏了！`;
+        dom.rpsMessage.textContent = '🎉 恭喜猜贏！九景五色立體書為你展開！';
+        APP_STATE.foxExpression = 'happy';
+        PaperFoley.playWin();
+        setTimeout(() => enterMazeMode(), 850);
+      } else {
+        dom.cpuStatus.textContent = `我出${RPS_MAP[cpuChoice].label}贏了！`;
+        dom.rpsMessage.textContent = '💪 差一點點，2 秒後再挑戰一次！';
+        APP_STATE.foxExpression = 'idle';
+        PaperFoley.playBump();
+        scheduleNextRPS();
+      }
+    }
+
+    function scheduleNextRPS() {
+      setTimeout(() => {
+        if (APP_STATE.mode !== 'RPS') return;
+        APP_STATE.rpsBusy = false;
+        APP_STATE.foxExpression = 'idle';
+        APP_STATE.autoTriggerCooldown = performance.now() + 1800;
+        dom.cpuHand.textContent = '🦊';
+        dom.cpuStatus.textContent = '準備好下一局了嗎？';
+        dom.rpsMessage.textContent = '舉手自動倒數，或點擊紙卡出拳';
+      }, 2000);
+    }
+
+    function startRPSCountdown() {
+      if (APP_STATE.mode !== 'RPS' || APP_STATE.rpsBusy) return;
+      APP_STATE.rpsBusy = true;
+      APP_STATE.foxExpression = 'focus';
+      let count = 3;
+      dom.rpsMessage.textContent = `⏱️ 倒數 ${count}... 請比出猜拳手勢`;
+      PaperFoley.playPaperPop();
+
+      clearInterval(APP_STATE.rpsCountdownTimer);
+      APP_STATE.rpsCountdownTimer = setInterval(() => {
+        count--;
+        if (count > 0) {
+          dom.rpsMessage.textContent = `⏱️ 倒數 ${count}... 請保持手勢`;
+          PaperFoley.playPaperPop();
+        } else {
+          clearInterval(APP_STATE.rpsCountdownTimer);
+          const locked = APP_STATE.latestRpsGesture;
+          if (!locked) {
+            dom.rpsMessage.textContent = '😅 沒看清楚手勢，請對準鏡頭或用下方按鈕出拳';
+            scheduleNextRPS();
+          } else {
+            resolveRPS(locked);
+          }
+        }
+      }, 850);
+    }
+
+    /**
+     * =========================================================
+     * 9. MediaPipe Hands 雙手辨識引擎 (640×480, 15 FPS, 防呆)
+     * =========================================================
+     */
+    let handsModel = null;
+    let mediaStream = null;
+    let inferenceRafId = null;
+    let isCameraStarting = false;
+    let isProcessingFrame = false;
+
+    function showCamError(msg) {
+      dom.camErrorText.textContent = msg;
+      dom.camErrorBox.classList.remove('hidden');
+      dom.gestureBadge.textContent = '無法開啟鏡頭';
+    }
+
+    function hideCamError() {
+      dom.camErrorBox.classList.add('hidden');
+    }
+
+    function setCamButtonsState(state) {
+      const disabled = state === 'starting';
+      dom.btnToggleCamCover.disabled = disabled;
+      dom.btnToggleCamDock.disabled = disabled;
+      if (state === 'starting') {
+        dom.btnToggleCamCover.textContent = '⏳ 正在開啟鏡頭...';
+        dom.btnToggleCamDock.textContent = '開啟中...';
+      } else if (state === 'active') {
+        dom.btnToggleCamCover.textContent = '📷 關閉視訊鏡頭';
+        dom.btnToggleCamDock.textContent = '關閉';
+      } else {
+        dom.btnToggleCamCover.textContent = '📷 開啟視訊鏡頭';
+        dom.btnToggleCamDock.textContent = '開啟鏡頭';
+      }
+    }
+
+    function initMediaPipe() {
+      if (handsModel) return;
+      if (typeof Hands === 'undefined') throw new Error('MEDIAPIPE_NOT_LOADED');
+      handsModel = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+      handsModel.setOptions({
+        maxNumHands: 2,          // 支援雙手偵測（大叉叉離開手勢）
+        modelComplexity: 0,      // 輕量模型，適合第 7 代 i5
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.5
+      });
+      handsModel.onResults(onHandResults);
+    }
+
+    async function toggleCamera() {
+      if (isCameraStarting) return;
+      if (APP_STATE.cameraActive) { stopCamera(); return; }
+
+      isCameraStarting = true;
+      hideCamError();
+      setCamButtonsState('starting');
+      dom.camPlaceholder.classList.remove('hidden');
+      dom.camPlaceholder.textContent = '1/3 檢查環境...';
+      dom.gestureBadge.textContent = '1/3 檢查環境...';
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        isCameraStarting = false;
+        setCamButtonsState('idle');
+        dom.camPlaceholder.textContent = '此環境無法存取鏡頭';
+        showCamError('此環境無法存取鏡頭（預覽視窗或直接雙擊 file:// 會被瀏覽器阻擋）。請上傳至 GitHub Pages (https://) 或本機伺服器開啟，或先用按鈕與鍵盤試玩！');
+        return;
+      }
+
+      try {
+        dom.camPlaceholder.textContent = '2/3 請求權限...';
+        dom.gestureBadge.textContent = '2/3 請求權限...';
+
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+          audio: false
+        });
+
+        dom.video.srcObject = mediaStream;
+        await new Promise((resolve, reject) => {
+          if (dom.video.readyState >= 1) return resolve();
+          const onLoaded = () => { dom.video.removeEventListener('loadedmetadata', onLoaded); resolve(); };
+          dom.video.addEventListener('loadedmetadata', onLoaded);
+          setTimeout(() => reject(new Error('VIDEO_TIMEOUT')), 6000);
+        });
+        await dom.video.play();
+
+        dom.camPlaceholder.textContent = '3/3 載入模型...';
+        dom.gestureBadge.textContent = '3/3 載入模型...';
+        initMediaPipe();
+
+        APP_STATE.cameraActive = true;
+        isCameraStarting = false;
+        isProcessingFrame = false;
+        dom.camPlaceholder.classList.add('hidden');
+        dom.camDot.className = 'w-2.5 h-2.5 rounded-full bg-[#2A6F68] animate-pulse';
+        setCamButtonsState('active');
+        dom.gestureBadge.textContent = '已啟動（等待手部）';
+
+        runCameraLoop();
+      } catch (err) {
+        isCameraStarting = false;
+        stopCamera();
+        let msg = '無法開啟鏡頭，請先使用按鈕與鍵盤試玩！';
+        if (err && err.message === 'MEDIAPIPE_NOT_LOADED') msg = '手勢辨識模型（CDN）載入失敗，請檢查網路連線。';
+        else if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) msg = '攝影機權限被拒絕，請點擊網址列左側鏡頭圖示允許權限。';
+        else if (err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) msg = '找不到可用的攝影機裝置。';
+        else if (err && (err.name === 'NotReadableError' || err.name === 'TrackStartError')) msg = '攝影機正被其他應用程式佔用中，請先關閉後再試。';
+        else if (err && err.name === 'SecurityError') msg = '此環境因安全性限制無法存取鏡頭，請使用 https:// 或 localhost。';
+        showCamError(msg);
+      }
+    }
+
+    function stopCamera() {
+      APP_STATE.cameraActive = false;
+      APP_STATE.latestHands = [];
+      APP_STATE.handLookTargetX = 0;
+      APP_STATE.handLookTargetY = 0;
+      isProcessingFrame = false;
+      if (inferenceRafId) { cancelAnimationFrame(inferenceRafId); inferenceRafId = null; }
+      if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+      dom.video.srcObject = null;
+      dom.camPlaceholder.textContent = '點擊「開啟鏡頭」啟動手勢辨識（零露臉）';
+      dom.camPlaceholder.classList.remove('hidden');
+      dom.camDot.className = 'w-2.5 h-2.5 rounded-full bg-stone-400';
+      setCamButtonsState('idle');
+      dom.gestureBadge.textContent = '待機中';
+      hideHoldOverlay();
+    }
+
+    async function runCameraLoop() {
+      if (!APP_STATE.cameraActive) return;
+      const now = performance.now();
+      if (!isProcessingFrame && now - APP_STATE.lastInferenceTime >= APP_STATE.INFERENCE_INTERVAL_MS && dom.video.readyState >= 2) {
+        APP_STATE.lastInferenceTime = now;
+        isProcessingFrame = true;
+        try { await handsModel.send({ image: dom.video }); }
+        catch (_) {}
+        finally { isProcessingFrame = false; }
+      }
+      inferenceRafId = requestAnimationFrame(runCameraLoop);
+    }
+
+    function onHandResults(results) {
+      // 【純紙雕隱私模式】絕不繪製真實影像，僅擷取手部關節座標
+      const hands = results.multiHandLandmarks || [];
+      APP_STATE.latestHands = hands;
+
+      if (hands.length > 0) {
+        const lm0 = hands[0];
+        APP_STATE.handLookTargetX = ((1 - lm0[9].x) - 0.5) * 2;
+        APP_STATE.handLookTargetY = (lm0[9].y - 0.5) * 2;
+        processGestures(hands);
+      } else {
+        APP_STATE.latestRpsGesture = null;
+        APP_STATE.handLookTargetX = 0;
+        APP_STATE.handLookTargetY = 0;
+        dom.gestureBadge.textContent = '未偵測到手部';
+        hideHoldOverlay();
+      }
+    }
+
+    /**
+     * =========================================================
+     * 10. 純紙雕隱私畫布（日本五色狐面 + 雙手墨線骨架 + 良心/大叉叉視覺）
+     * =========================================================
+     */
+    const PrivacyPaperCanvas = (() => {
+      let washiBgCanvas = null;
+      let lookX = 0, lookY = 0;
+      let nextBlinkTime = performance.now() + 2600;
+      let blinkEndTime = 0;
+
+      function getWashiBackground(w, h) {
+        if (washiBgCanvas) return washiBgCanvas;
+        const cvs = document.createElement('canvas');
+        cvs.width = w; cvs.height = h;
+        const c = cvs.getContext('2d');
+        c.fillStyle = GOSHIKI.SHIRO;
+        c.fillRect(0, 0, w, h);
+        for (let i = 0; i < 360; i++) {
+          c.fillStyle = i % 2 === 0 ? 'rgba(35,33,30,0.06)' : 'rgba(229,169,60,0.12)';
+          c.fillRect(Math.random() * w, Math.random() * h, Math.random() * 3 + 1, 1);
+        }
+        c.strokeStyle = 'rgba(35,33,30,0.35)'; c.lineWidth = 1.5; c.strokeRect(6, 6, w - 12, h - 12);
+        c.strokeStyle = 'rgba(229,169,60,0.55)'; c.lineWidth = 1; c.strokeRect(10, 10, w - 20, h - 20);
+        washiBgCanvas = cvs;
+        return cvs;
+      }
+
+      function drawKitsuneMaskFox(ctx, w, h, now) {
+        lookX += (APP_STATE.handLookTargetX - lookX) * 0.12;
+        lookY += (APP_STATE.handLookTargetY - lookY) * 0.12;
+
+        if (now > nextBlinkTime) { blinkEndTime = now + 150; nextBlinkTime = now + 2600 + Math.random() * 2600; }
+        const isBlinking = now < blinkEndTime;
+
+        const cx = w * 0.5 + lookX * 5;
+        const cy = h * 0.36 + Math.sin(now * 0.0024) * 2 + lookY * 3;
+        const earTilt = lookX * 0.08;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        const drawPoly = (pts, fill, stroke = GOSHIKI.KURO, lw = 1.6) => {
+          ctx.save();
+          ctx.shadowColor = 'rgba(35,33,30,0.18)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+          ctx.beginPath();
+          pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])));
+          ctx.closePath();
+          ctx.fillStyle = fill; ctx.fill();
+          ctx.restore();
+          if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.stroke(); }
+        };
+
+        // 尖耳
+        ctx.save(); ctx.rotate(-earTilt);
+        drawPoly([[-34, -14], [-44, -50], [-10, -28]], GOSHIKI.SHIRO);
+        drawPoly([[-38, -32], [-44, -50], [-25, -38]], GOSHIKI.AKA, GOSHIKI.KURO, 1.2);
+        ctx.restore();
+
+        ctx.save(); ctx.rotate(earTilt);
+        drawPoly([[34, -14], [44, -50], [10, -28]], GOSHIKI.SHIRO);
+        drawPoly([[38, -32], [44, -50], [25, -38]], GOSHIKI.AKA, GOSHIKI.KURO, 1.2);
+        ctx.restore();
+
+        // 狐面主體
+        drawPoly([[0, -30], [36, -15], [40, 10], [0, 36], [-40, 10], [-36, -15]], '#FBF8F1');
+        drawPoly([[-34, 4], [-20, 12], [-28, 17]], GOSHIKI.AKA, null);
+        drawPoly([[34, 4], [20, 12], [28, 17]], GOSHIKI.AKA, null);
+        drawPoly([[0, -22], [6, -14], [0, -6], [-6, -14]], GOSHIKI.KI, GOSHIKI.KURO, 1.1);
+
+        const expr = APP_STATE.foxExpression;
+        const eyeX = lookX * 3.2;
+        const eyeY = lookY * 2.0;
+
+        ctx.strokeStyle = GOSHIKI.KURO; ctx.fillStyle = GOSHIKI.KURO;
+        ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+
+        if (expr === 'happy') {
+          [-16, 16].forEach(ex => { ctx.beginPath(); ctx.arc(ex, 0, 5.5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); });
+        } else if (expr === 'peaceful') {
+          [-16, 16].forEach(ex => { ctx.beginPath(); ctx.arc(ex, -1, 5.5, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke(); });
+        } else if (expr === 'farewell') {
+          // 驚訝/道別表情（圓眼）
+          [-16, 16].forEach(ex => {
+            ctx.beginPath(); ctx.arc(ex, 0, 4.8, 0, Math.PI * 2); ctx.stroke();
+          });
+        } else if (isBlinking) {
+          [-16, 16].forEach(ex => { ctx.beginPath(); ctx.moveTo(ex - 5, 0); ctx.lineTo(ex + 5, 0); ctx.stroke(); });
+        } else {
+          [-16, 16].forEach((ex, i) => {
+            ctx.strokeStyle = GOSHIKI.AKA; ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(ex - (i === 0 ? 7 : 5), i === 0 ? -3 : 1);
+            ctx.lineTo(ex + (i === 0 ? 5 : 7), i === 0 ? 1 : -3);
+            ctx.stroke();
+            ctx.fillStyle = GOSHIKI.KURO;
+            ctx.beginPath(); ctx.arc(ex + eyeX, eyeY, expr === 'focus' ? 3.8 : 3.2, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = GOSHIKI.SHIRO;
+            ctx.beginPath(); ctx.arc(ex + eyeX - 1, -1 + eyeY, 1.1, 0, Math.PI * 2); ctx.fill();
+          });
+          if (expr === 'focus') {
+            ctx.strokeStyle = GOSHIKI.KURO; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-22, -9); ctx.lineTo(-11, -6); ctx.moveTo(22, -9); ctx.lineTo(11, -6); ctx.stroke();
+          }
+        }
+
+        drawPoly([[-5, 28], [5, 28], [0, 36]], GOSHIKI.KURO, GOSHIKI.KURO, 1);
+        ctx.restore();
+      }
+
+      // State 0（封面待機）：中下方金色「良心手勢熱區」
+      function drawCoverConscienceHotzone(ctx, w, h) {
+        if (APP_STATE.mode !== 'COVER') return;
+        const cx = w * 0.5;
+        const cy = h * 0.74;
+        const r = 34;
+
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(229, 169, 60, 0.14)'; ctx.fill();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = GOSHIKI.KI; ctx.lineWidth = 2; ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (APP_STATE.conscienceProgress > 0) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * APP_STATE.conscienceProgress);
+          ctx.strokeStyle = GOSHIKI.KI; ctx.lineWidth = 4.5; ctx.lineCap = 'round'; ctx.stroke();
+        }
+
+        ctx.fillStyle = GOSHIKI.KURO;
+        ctx.font = 'bold 9px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('良心開啟熱區', cx, cy + 4);
+        ctx.restore();
+      }
+
+      // State 1 & 2：雙手大叉叉進度指示（朱紅大叉叉）
+      function drawBigXIndicator(ctx, w, h) {
+        if ((APP_STATE.mode !== 'RPS' && APP_STATE.mode !== 'MAZE') || APP_STATE.bigXProgress <= 0) return;
+        const cx = w * 0.5;
+        const cy = h * 0.52;
+        const s = 36;
+        ctx.save();
+        ctx.strokeStyle = GOSHIKI.AKA;
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = 0.25 + APP_STATE.bigXProgress * 0.75;
+        ctx.beginPath();
+        ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx + s, cy + s);
+        ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx - s, cy + s);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 繪製五色手部骨架（支援 1~2 隻手）
+      function drawGoshikiHand(ctx, lm, w, h) {
+        const pt = (idx) => ({ x: (1 - lm[idx].x) * w, y: lm[idx].y * h });
+        const connections = [
+          [0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+          [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]
+        ];
+        ctx.save();
+        ctx.strokeStyle = GOSHIKI.KURO; ctx.lineWidth = 2.3; ctx.lineCap = 'round';
+        connections.forEach(([a, b]) => {
+          const pa = pt(a), pb = pt(b);
+          ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+        });
+
+        const tips = new Set([4, 8, 12, 16, 20]);
+        const palm = new Set([5, 9, 13, 17]);
+        for (let i = 0; i < lm.length; i++) {
+          const p = pt(i);
+          let fill = GOSHIKI.AO_INDIGO, radius = 3.0;
+          if (tips.has(i)) { fill = GOSHIKI.AKA; radius = 4.2; }
+          else if (palm.has(i)) { fill = GOSHIKI.KI; radius = 3.6; }
+          ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = fill; ctx.fill();
+          ctx.strokeStyle = GOSHIKI.KURO; ctx.lineWidth = 1.1; ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function renderLoop(now) {
+        const w = dom.canvas.width, h = dom.canvas.height;
+        camCtx.drawImage(getWashiBackground(w, h), 0, 0);
+        drawKitsuneMaskFox(camCtx, w, h, now);
+        drawCoverConscienceHotzone(camCtx, w, h);
+        drawBigXIndicator(camCtx, w, h);
+        if (APP_STATE.cameraActive && APP_STATE.latestHands.length > 0) {
+          APP_STATE.latestHands.forEach(lm => drawGoshikiHand(camCtx, lm, w, h));
+        }
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+
+    /**
+     * =========================================================
+     * 11. 手勢邏輯判斷（良心開啟 / 雙手大叉叉離開 / 猜拳 / 食指移動）
+     * =========================================================
+     */
+    function analyzeHandPose(lm) {
+      const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const wrist = lm[0];
+      const indexUp  = dist(lm[8], wrist)  > dist(lm[6], wrist)  * 1.15;
+      const middleUp = dist(lm[12], wrist) > dist(lm[10], wrist) * 1.15;
+      const ringUp   = dist(lm[16], wrist) > dist(lm[14], wrist) * 1.15;
+      const pinkyUp  = dist(lm[20], wrist) > dist(lm[18], wrist) * 1.15;
+      const thumbUp  = dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.12;
+      const count = [thumbUp, indexUp, middleUp, ringUp, pinkyUp].filter(Boolean).length;
+      const fourFingerCount = [indexUp, middleUp, ringUp, pinkyUp].filter(Boolean).length;
+      return { thumbUp, indexUp, middleUp, ringUp, pinkyUp, count, fourFingerCount };
+    }
+
+    // 2D 線段相交判斷（用於雙手大叉叉）
+    function segmentsIntersect(p1, p2, p3, p4) {
+      const ccw = (a, b, c) => (c.y - a.y) * (b.x - a.x) > (b.y - a.y) * (c.x - a.x);
+      return (ccw(p1, p3, p4) !== ccw(p2, p3, p4)) && (ccw(p1, p2, p3) !== ccw(p1, p2, p4));
+    }
+
+    // 雙手打大叉叉偵測（同時偵測 2 隻手）
+    function detectTwoHandBigX(hands) {
+      if (hands.length !== 2) return false;
+      const [h1, h2] = hands;
+
+      // 鏡像座標：計算每隻手的手腕(0)到中指尖(12)向量，並向手腕後方延伸 0.6 倍以涵蓋前臂交叉
+      const getSeg = (h) => {
+        const w = { x: 1 - h[0].x, y: h[0].y };
+        const t = { x: 1 - h[12].x, y: h[12].y };
+        const vx = t.x - w.x;
+        const vy = t.y - w.y;
+        const extW = { x: w.x - vx * 0.6, y: w.y - vy * 0.6 };
+        const palm = { x: 1 - h[9].x, y: h[9].y };
+        return { w, extW, t, vx, vy, palm };
+      };
+
+      const s1 = getSeg(h1);
+      const s2 = getSeg(h2);
+
+      const mag1 = Math.hypot(s1.vx, s1.vy);
+      const mag2 = Math.hypot(s2.vx, s2.vy);
+      if (mag1 < 0.05 || mag2 < 0.05) return false;
+
+      // 兩手向量夾角（35° ~ 145°）且水平傾斜方向相反（v1.x * v2.x < 0）
+      const dot = (s1.vx * s2.vx + s1.vy * s2.vy) / (mag1 * mag2);
+      const angleDeg = Math.acos(Math.max(-1, Math.min(1, dot))) * (180 / Math.PI);
+      const goodAngle = angleDeg >= 35 && angleDeg <= 145;
+      const oppositeTilt = (s1.vx * s2.vx) < 0;
+
+      const intersected = segmentsIntersect(s1.extW, s1.t, s2.extW, s2.t);
+      const palmDist = Math.hypot(s1.palm.x - s2.palm.x, s1.palm.y - s2.palm.y);
+      const wristDist = Math.hypot(s1.w.x - s2.w.x, s1.w.y - s2.w.y);
+      const closeEnough = Math.min(palmDist, wristDist) < 0.38;
+
+      return goodAngle && oppositeTilt && (intersected || closeEnough);
+    }
+
+    function showHoldOverlay(type, ratio) {
+      const circumference = 314.16;
+      dom.holdOverlay.classList.remove('hidden');
+      dom.holdRing.style.strokeDashoffset = (circumference * (1 - ratio)).toFixed(1);
+      dom.holdPct.textContent = `${Math.round(ratio * 100)}%`;
+
+      if (type === 'CONSCIENCE') {
+        dom.holdRing.setAttribute('stroke', GOSHIKI.KI);
+        dom.holdIcon.textContent = '✊';
+        dom.holdTitle.textContent = '良心手勢感應中';
+        dom.holdSubtitle.textContent = '保持握拳於熱區 1.5 秒以翻開立體書';
+      } else {
+        dom.holdRing.setAttribute('stroke', GOSHIKI.AKA);
+        dom.holdIcon.textContent = '✖️';
+        dom.holdTitle.textContent = '雙手大叉叉偵測中';
+        dom.holdSubtitle.textContent = '保持交叉 1.5 秒以闔上立體書離開';
+      }
+    }
+
+    function hideHoldOverlay() {
+      APP_STATE.conscienceStartTime = null;
+      APP_STATE.conscienceProgress = 0;
+      APP_STATE.bigXStartTime = null;
+      APP_STATE.bigXProgress = 0;
+      dom.holdOverlay.classList.add('hidden');
+      dom.holdRing.style.strokeDashoffset = '314.16';
+      dom.holdPct.textContent = '0%';
+    }
+
+    function processGestures(hands) {
+      const now = performance.now();
+
+      // ========== 狀態 0：封面待機（良心手勢開啟遊戲） ==========
+      if (APP_STATE.mode === 'COVER') {
+        const lm = hands[0];
+        const pose = analyzeHandPose(lm);
+        const mirrorPalmX = 1 - lm[9].x;
+        const palmY = lm[9].y;
+        const isFist = pose.fourFingerCount === 0;
+        const inHotzone = Math.hypot(mirrorPalmX - 0.5, palmY - 0.74) <= 0.25;
+
+        if (isFist && inHotzone) {
+          dom.gestureBadge.textContent = '✊ 良心手勢開啟中';
+          APP_STATE.foxExpression = 'peaceful';
+          if (!APP_STATE.conscienceStartTime) APP_STATE.conscienceStartTime = now;
+          const ratio = Math.min(1, (now - APP_STATE.conscienceStartTime) / APP_STATE.HOLD_DURATION_MS);
+          APP_STATE.conscienceProgress = ratio;
+          showHoldOverlay('CONSCIENCE', ratio);
+          if (ratio >= 1) openGameFromCover();
+        } else {
+          hideHoldOverlay();
+          APP_STATE.foxExpression = 'idle';
+          dom.gestureBadge.textContent = isFist ? '✊ 請移至中下金色熱區' : '✊ 握拳放熱區開啟遊戲';
+        }
+        return;
+      }
+
+      // ========== 狀態 1 & 2 優先偵測：雙手打大叉叉離開 ==========
+      if (APP_STATE.mode === 'RPS' || APP_STATE.mode === 'MAZE') {
+        if (detectTwoHandBigX(hands)) {
+          dom.gestureBadge.textContent = '✖️ 雙手大叉叉離開中';
+          APP_STATE.foxExpression = 'farewell';
+          if (!APP_STATE.bigXStartTime) APP_STATE.bigXStartTime = now;
+          const ratio = Math.min(1, (now - APP_STATE.bigXStartTime) / APP_STATE.HOLD_DURATION_MS);
+          APP_STATE.bigXProgress = ratio;
+          showHoldOverlay('BIG_X', ratio);
+          if (ratio >= 1) exitToCover();
+          return;
+        } else {
+          if (APP_STATE.bigXStartTime) {
+            hideHoldOverlay();
+            if (APP_STATE.foxExpression === 'farewell') APP_STATE.foxExpression = 'idle';
+          }
+        }
+      }
+
+      // ========== 狀態 1：猜拳考驗 ==========
+      if (APP_STATE.mode === 'RPS') {
+        const pose = analyzeHandPose(hands[0]);
+        let detected = null;
+        if (pose.fourFingerCount === 0) { detected = 'rock'; dom.gestureBadge.textContent = '✊ 石頭'; }
+        else if (pose.indexUp && pose.middleUp && !pose.ringUp && !pose.pinkyUp) { detected = 'scissors'; dom.gestureBadge.textContent = '✌️ 剪刀'; }
+        else if (pose.fourFingerCount >= 4) { detected = 'paper'; dom.gestureBadge.textContent = '🖐️ 布'; }
+        else { dom.gestureBadge.textContent = `伸出 ${pose.count} 指`; }
+
+        APP_STATE.latestRpsGesture = detected;
+        if (detected) {
+          dom.playerHand.textContent = RPS_MAP[detected].emoji;
+          if (!APP_STATE.rpsBusy && now > APP_STATE.autoTriggerCooldown) startRPSCountdown();
+        }
+        return;
+      }
+
+      // ========== 狀態 2：立體書迷宮探索（食指四方向） ==========
+      if (APP_STATE.mode === 'MAZE') {
+        const lm = hands[0];
+        const pose = analyzeHandPose(lm);
+        const isPointing = pose.indexUp && !pose.middleUp && !pose.ringUp && !pose.pinkyUp;
+
+        if (isPointing) {
+          const dx = (1 - lm[8].x) - (1 - lm[5].x);
+          const dy = lm[8].y - lm[5].y;
+          if (Math.hypot(dx, dy) > 0.06) {
+            const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : (dy < 0 ? 'N' : 'S');
+            dom.gestureBadge.textContent = { N: '☝️ 往前', S: '👇 往後', W: '👈 往左', E: '👉 往右' }[dir];
+            tryMovePlayer(dir);
+          }
+        } else {
+          dom.gestureBadge.textContent = '☝️ 食指移動 / ✖️ 雙手叉叉離開';
+        }
+      }
+    }
+
+    /**
+     * =========================================================
+     * 12. 音效切換與所有按鈕／鍵盤事件綁定
+     * =========================================================
+     */
+    function toggleMute() {
+      APP_STATE.muted = !APP_STATE.muted;
+      const label = APP_STATE.muted ? '🔇 紙聲：關' : '🔊 紙聲：開';
+      dom.btnMuteCover.textContent = label;
+      dom.btnMuteRps.textContent = label;
+      dom.btnMuteMaze.textContent = APP_STATE.muted ? '🔇' : '🔊';
+    }
+
+    dom.btnMuteCover.addEventListener('click', toggleMute);
+    dom.btnMuteRps.addEventListener('click', toggleMute);
+    dom.btnMuteMaze.addEventListener('click', toggleMute);
+
+    dom.btnToggleCamCover.addEventListener('click', toggleCamera);
+    dom.btnToggleCamDock.addEventListener('click', toggleCamera);
+    dom.btnCloseCamError.addEventListener('click', hideCamError);
+
+    dom.btnCoverOpenFallback.addEventListener('click', openGameFromCover);
+    dom.btnQuickMaze.addEventListener('click', enterMazeMode);
+    dom.btnStartRps.addEventListener('click', startRPSCountdown);
+    dom.btnExitFromRps.addEventListener('click', exitToCover);
+    dom.btnExitFromMaze.addEventListener('click', exitToCover);
+
+    document.querySelectorAll('.manual-rps-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (APP_STATE.mode !== 'RPS' || APP_STATE.rpsBusy) return;
+        APP_STATE.rpsBusy = true;
+        resolveRPS(btn.dataset.manualRps);
+      });
+    });
+
+    document.querySelectorAll('.dpad-btn').forEach(btn => {
+      btn.addEventListener('click', () => tryMovePlayer(btn.dataset.moveDir));
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const key = e.key.toLowerCase();
+      if (key === 'escape' && (APP_STATE.mode === 'RPS' || APP_STATE.mode === 'MAZE')) {
+        exitToCover();
+        return;
+      }
+      if (APP_STATE.mode !== 'MAZE') return;
+      if (key === 'arrowup' || key === 'w') { e.preventDefault(); tryMovePlayer('N'); }
+      else if (key === 'arrowdown' || key === 's') { e.preventDefault(); tryMovePlayer('S'); }
+      else if (key === 'arrowleft' || key === 'a') { e.preventDefault(); tryMovePlayer('W'); }
+      else if (key === 'arrowright' || key === 'd') { e.preventDefault(); tryMovePlayer('E'); }
+    });
+  </script>
+</body>
+</html>
