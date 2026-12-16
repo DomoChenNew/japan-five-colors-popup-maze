@@ -2,7 +2,9 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>手工和風立體書</title>
 
   <!-- Tailwind CSS -->
@@ -27,12 +29,25 @@
       --kuro-sumi: #23211E;     /* 黑：墨黑 */
     }
 
-    body {
+    html, body {
       font-family: 'Noto Sans TC', sans-serif;
       background-color: var(--shiro-washi);
       color: var(--kuro-sumi);
       overflow: hidden;
+      overscroll-behavior: none;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      width: 100%;
+      height: 100dvh;
+    }
+
+    button {
+      touch-action: manipulation;
+    }
+
+    #maze-canvas-container {
+      touch-action: none;
     }
 
     .font-storybook {
@@ -130,9 +145,224 @@
       transform: rotate(-90deg);
       transform-origin: 50% 50%;
     }
+
+    /* 手機橫放引導動畫 */
+    @keyframes phoneRotateHint {
+      0%, 15% { transform: rotate(0deg); }
+      45%, 75% { transform: rotate(-90deg); }
+      100% { transform: rotate(0deg); }
+    }
+    .phone-rotate-anim {
+      display: inline-block;
+      animation: phoneRotateHint 2.6s ease-in-out infinite;
+    }
+
+    /* Safe Area 定位輔助 */
+    .safe-top-left {
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+    }
+    .safe-bottom-left {
+      bottom: max(14px, env(safe-area-inset-bottom));
+      left: max(14px, env(safe-area-inset-left));
+    }
+    .safe-dock-right {
+      bottom: max(12px, env(safe-area-inset-bottom));
+      right: max(12px, env(safe-area-inset-right));
+      left: auto;
+    }
+    .safe-dock-left {
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: max(12px, env(safe-area-inset-left));
+      right: auto;
+    }
+
+    /* 鏡頭視窗收合狀態 */
+    #webcam-dock.dock-collapsed .dock-body {
+      display: none;
+    }
+    #webcam-dock.dock-collapsed {
+      width: auto !important;
+      min-width: 152px;
+    }
+
+    /* 手機橫放專屬緊湊雙欄排版（iPhone / Android 橫屏高度 <= 540px） */
+    @media (max-height: 540px) and (orientation: landscape) {
+      .tilt-shift-top { height: 9vh; }
+      .tilt-shift-bottom { height: 8vh; }
+
+      #cover-screen {
+        padding: max(8px, env(safe-area-inset-top)) max(188px, calc(182px + env(safe-area-inset-right))) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      }
+      #cover-panel {
+        max-width: 100%;
+      }
+      #cover-inner {
+        padding: 12px 16px 12px 26px !important;
+        display: grid;
+        grid-template-columns: 0.92fr 1.25fr;
+        gap: 14px;
+        align-items: center;
+        text-align: left;
+      }
+      #cover-brand-col {
+        text-align: center;
+        border-right: 1.5px dashed rgba(35, 33, 30, 0.22);
+        padding-right: 12px;
+      }
+      #cover-badge-circle {
+        width: 58px !important;
+        height: 58px !important;
+        margin-bottom: 6px !important;
+      }
+      #cover-badge-circle span { font-size: 1.9rem !important; }
+      #cover-title { font-size: 1.25rem !important; line-height: 1.25 !important; }
+      #cover-subtitle { font-size: 0.7rem !important; margin-top: 4px !important; }
+      #cover-dots { margin: 8px 0 0 0 !important; }
+      #cover-guide-card {
+        padding: 8px 10px !important;
+        margin: 0 0 8px 0 !important;
+      }
+      #cover-guide-card .guide-text { font-size: 0.7rem !important; line-height: 1.35 !important; }
+      #cover-actions {
+        justify-content: flex-start !important;
+        gap: 6px !important;
+      }
+      #cover-actions button {
+        padding: 6px 10px !important;
+        font-size: 0.72rem !important;
+      }
+
+      /* 猜拳雙頁橫放緊湊版 */
+      #rps-screen {
+        padding: max(6px, env(safe-area-inset-top)) max(188px, calc(182px + env(safe-area-inset-right))) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      }
+      #rps-inner {
+        padding: 10px 14px !important;
+      }
+      #rps-header {
+        flex-direction: row !important;
+        align-items: center !important;
+        margin-bottom: 8px !important;
+        padding-bottom: 6px !important;
+        gap: 8px !important;
+      }
+      #rps-header h2 { font-size: 1.05rem !important; }
+      #rps-header button { padding: 4px 8px !important; font-size: 0.7rem !important; }
+      #rps-grid {
+        grid-template-columns: 1fr 1fr !important;
+        gap: 10px !important;
+      }
+      .rps-card {
+        min-height: 0 !important;
+        padding: 8px 10px !important;
+      }
+      #cpu-hand-display, #player-hand-display {
+        font-size: 2.75rem !important;
+        margin: 2px 0 !important;
+      }
+      #cpu-status-text { font-size: 0.78rem !important; }
+      #rps-message { font-size: 0.72rem !important; min-height: 16px !important; }
+      .rps-sub-desc { display: none; }
+      #rps-manual-box { margin-top: 6px !important; padding-top: 6px !important; }
+      .manual-rps-btn { padding: 4px 8px !important; font-size: 0.72rem !important; }
+      #btn-start-rps { padding: 4px 10px !important; font-size: 0.72rem !important; }
+      #rps-hints-row { display: none !important; }
+
+      /* 迷宮 HUD 橫放緊湊版 */
+      #tile-info-card {
+        width: 215px !important;
+      }
+      #tile-info-card .hud-body {
+        padding: 8px 10px !important;
+      }
+      #hud-tile-name { font-size: 0.92rem !important; margin-top: 2px !important; }
+      #hud-tile-desc { display: none; }
+      #hud-roads-box { padding: 5px 6px !important; margin-top: 4px !important; }
+      #hud-roads-box .dir-grid { gap: 3px !important; font-size: 0.65rem !important; }
+      #hud-footer-row { margin-top: 6px !important; }
+      #hud-kbd-hint { display: none; }
+
+      /* 方向鍵橫放緊湊版 */
+      #dpad-container {
+        width: 118px !important;
+        gap: 4px !important;
+      }
+      #dpad-container .dpad-btn {
+        height: 36px !important;
+        font-size: 0.95rem !important;
+      }
+
+      /* 隱私狐面畫布橫放精巧版 */
+      #webcam-dock {
+        width: 168px !important;
+      }
+      #webcam-dock .dock-pad {
+        padding: 6px !important;
+      }
+      #webcam-dock .dock-privacy-pill {
+        font-size: 9px !important;
+        padding: 3px 5px !important;
+        margin-bottom: 4px !important;
+        white-space: nowrap;
+      }
+      #webcam-dock .dock-privacy-label-full { display: none; }
+      #webcam-dock .dock-privacy-label-short { display: inline !important; }
+      #webcam-dock .dock-title-text { display: none; }
+      #gesture-status-badge { font-size: 10px !important; padding: 1px 5px !important; }
+      #cam-pos-hint { font-size: 9px !important; }
+    }
+
+    /* 手機直式試玩防裁切 */
+    @media (max-width: 640px) and (orientation: portrait) {
+      #cover-screen, #rps-screen {
+        align-items: flex-start;
+        overflow-y: auto;
+        padding-bottom: 220px;
+      }
+      #webcam-dock {
+        width: 184px !important;
+      }
+      #tile-info-card {
+        width: calc(100vw - 24px) !important;
+        max-width: 340px;
+      }
+    }
   </style>
 </head>
-<body class="w-screen h-screen relative overflow-hidden">
+<body class="w-screen h-[100dvh] relative overflow-hidden">
+
+  <!-- =========================================================
+       手機直式橫放引導遮罩（直拿手機時提示橫放，可點擊「直式試玩」略過）
+  ========================================================== -->
+  <div id="orientation-guard" class="fixed inset-0 z-50 hidden flex items-center justify-center p-5 bg-[#F6F2E9]/98 backdrop-blur-sm">
+    <div class="washi-panel relative w-full max-w-sm rounded-2xl overflow-hidden text-center">
+      <div class="goshiki-ribbon"></div>
+      <div class="p-6">
+        <div class="text-5xl mb-3">
+          <span class="phone-rotate-anim">📱</span>
+        </div>
+        <span class="inline-block px-2.5 py-0.5 text-[11px] font-bold tracking-widest rounded bg-[#1F4E5F] text-[#F6F2E9] mb-2">
+          手機橫放最佳體驗
+        </span>
+        <h2 class="font-storybook text-xl font-black text-[#23211E]">
+          請將手機橫放以展開立體書
+        </h2>
+        <p class="text-xs text-[#23211E]/75 mt-2 leading-relaxed">
+          橫放可完整展開雙頁繪本與 3D 九景立體迷宮；若要使用手勢辨識，建議將手機<strong>橫放靠立於桌面</strong>，讓前鏡頭朝向自己與雙手。
+        </p>
+        <div class="mt-4 bg-[#F6F2E9] cut-dashed rounded-xl p-3 text-left text-[11px] text-[#23211E]/85 space-y-1">
+          <div>📷 <strong>鏡頭位置</strong>：橫放時會自動偵測前鏡頭在左側或右側</div>
+          <div>👆 <strong>觸控滑動</strong>：迷宮中可直接滑動畫面或點方向鍵移動</div>
+          <div>🔄 <strong>前後鏡頭</strong>：隱私畫布上方可隨時切換前／後鏡頭與換邊</div>
+        </div>
+        <button id="btn-dismiss-orientation"
+                class="mt-4 w-full py-2.5 rounded-xl font-bold text-xs bg-[#23211E] text-[#F6F2E9] hover:bg-[#1F4E5F] active:scale-95 transition">
+          先以直式繼續試玩
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- =========================================================
        3D 日本五色和紙立體書畫布 + 移軸微距景深層
@@ -151,7 +381,7 @@
     <div class="absolute inset-0 opacity-20 pointer-events-none"
          style="background-image: radial-gradient(#1F4E5F 1px, transparent 1px); background-size: 24px 24px;"></div>
 
-    <div class="washi-panel relative w-full max-w-2xl rounded-2xl overflow-hidden">
+    <div id="cover-panel" class="washi-panel relative w-full max-w-2xl rounded-2xl overflow-hidden">
       <div class="goshiki-ribbon"></div>
 
       <!-- 精裝書脊裝飾 -->
@@ -161,68 +391,72 @@
         <span class="w-2 h-2 rounded-full bg-[#E5A93C]"></span>
       </div>
 
-      <div class="pl-9 pr-6 py-7 sm:pl-12 sm:pr-10 sm:py-9 text-center relative">
-        <div class="flex items-center justify-center gap-2 mb-3">
-          <span class="px-3 py-0.5 text-xs font-bold tracking-widest rounded bg-[#23211E] text-[#F6F2E9]">
-            手工和風立體書
-          </span>
-        </div>
-
-        <!-- 封面徽章 -->
-        <div class="mx-auto w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#F6F2E9] border-2 border-[#23211E] flex items-center justify-center shadow-inner mb-4 relative">
-          <div class="absolute inset-1.5 rounded-full border border-dashed border-[#C83E2B]/60"></div>
-          <span class="text-5xl sm:text-6xl">⛩️</span>
-        </div>
-
-        <h1 class="font-storybook text-3xl sm:text-4xl font-black text-[#23211E] tracking-tight">
-          良心手勢和風立體書迷宮
-        </h1>
-        <p class="text-sm text-[#23211E]/75 mt-2 max-w-md mx-auto leading-relaxed">
-          收錄 9 種「青・赤・黃・白・黑」手工和紙立體地塊，無限接合、步步彈起。
-        </p>
-
-        <!-- 五色圓點裝飾 -->
-        <div class="flex items-center justify-center gap-2.5 my-4">
-          <span class="w-3.5 h-3.5 rounded-full bg-[#1F4E5F] border border-[#23211E]" title="青・藍鐵"></span>
-          <span class="w-3.5 h-3.5 rounded-full bg-[#2A6F68] border border-[#23211E]" title="青・常盤"></span>
-          <span class="w-3.5 h-3.5 rounded-full bg-[#C83E2B] border border-[#23211E]" title="赤・朱紅"></span>
-          <span class="w-3.5 h-3.5 rounded-full bg-[#E5A93C] border border-[#23211E]" title="黃・山吹"></span>
-          <span class="w-3.5 h-3.5 rounded-full bg-[#F6F2E9] border border-[#23211E]" title="白・胡粉"></span>
-          <span class="w-3.5 h-3.5 rounded-full bg-[#23211E]" title="黑・墨黑"></span>
-        </div>
-
-        <!-- 開啟方式說明卡片 -->
-        <div class="bg-[#F6F2E9] cut-dashed rounded-2xl p-4 my-5 text-left max-w-lg mx-auto">
-          <div class="flex items-start gap-3">
-            <span class="text-2xl mt-0.5">✊</span>
-            <div class="text-xs sm:text-sm text-[#23211E] leading-relaxed">
-              <strong class="text-[#C83E2B]">如何翻開立體書：</strong>
-              開啟右側鏡頭後，比出<strong>「良心手勢」</strong>（單手握拳置於畫布中下方金色圓形熱區）維持 <strong>1.5 秒</strong>，即可翻開書頁開始猜拳考驗！
-            </div>
+      <div id="cover-inner" class="pl-9 pr-6 py-7 sm:pl-12 sm:pr-10 sm:py-9 text-center relative">
+        <div id="cover-brand-col">
+          <div class="flex items-center justify-center gap-2 mb-3">
+            <span class="px-3 py-0.5 text-xs font-bold tracking-widest rounded bg-[#23211E] text-[#F6F2E9]">
+              手工和風立體書
+            </span>
           </div>
-          <div class="flex items-start gap-3 mt-2.5 pt-2.5 border-t border-dashed border-[#23211E]/20">
-            <span class="text-2xl mt-0.5">✖️</span>
-            <div class="text-xs sm:text-sm text-[#23211E] leading-relaxed">
-              <strong class="text-[#1F4E5F]">如何闔書離開：</strong>
-              遊戲中隨時以<strong>「雙手打大叉叉」</strong>維持 <strong>1.5 秒</strong>（或按 Esc），即可闔上立體書回到封面。
-            </div>
+
+          <!-- 封面徽章 -->
+          <div id="cover-badge-circle" class="mx-auto w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#F6F2E9] border-2 border-[#23211E] flex items-center justify-center shadow-inner mb-4 relative">
+            <div class="absolute inset-1.5 rounded-full border border-dashed border-[#C83E2B]/60"></div>
+            <span class="text-5xl sm:text-6xl">⛩️</span>
+          </div>
+
+          <h1 id="cover-title" class="font-storybook text-3xl sm:text-4xl font-black text-[#23211E] tracking-tight">
+            良心手勢和風立體書迷宮
+          </h1>
+          <p id="cover-subtitle" class="text-sm text-[#23211E]/75 mt-2 max-w-md mx-auto leading-relaxed">
+            收錄 9 種「青・赤・黃・白・黑」手工和紙立體地塊，無限接合、步步彈起。
+          </p>
+
+          <!-- 五色圓點裝飾 -->
+          <div id="cover-dots" class="flex items-center justify-center gap-2.5 my-4">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#1F4E5F] border border-[#23211E]" title="青・藍鐵"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-[#2A6F68] border border-[#23211E]" title="青・常盤"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-[#C83E2B] border border-[#23211E]" title="赤・朱紅"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-[#E5A93C] border border-[#23211E]" title="黃・山吹"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-[#F6F2E9] border border-[#23211E]" title="白・胡粉"></span>
+            <span class="w-3.5 h-3.5 rounded-full bg-[#23211E]" title="黑・墨黑"></span>
           </div>
         </div>
 
-        <!-- 封面操作按鈕 -->
-        <div class="flex flex-wrap items-center justify-center gap-3">
-          <button id="btn-cover-open-fallback"
-                  class="px-5 py-2.5 rounded-xl font-bold text-sm bg-[#E5A93C] text-[#23211E] border-2 border-[#23211E] hover:bg-[#d89a2c] active:scale-95 transition shadow-sm">
-            ✊ 模擬良心手勢開啟遊戲
-          </button>
-          <button id="btn-toggle-cam-cover"
-                  class="px-5 py-2.5 rounded-xl font-bold text-sm bg-[#23211E] text-[#F6F2E9] hover:bg-[#1F4E5F] active:scale-95 transition shadow-sm">
-            📷 開啟視訊鏡頭
-          </button>
-          <button id="btn-mute-cover"
-                  class="px-3.5 py-2.5 rounded-xl font-bold text-xs bg-[#F6F2E9] text-[#23211E] border-2 border-[#23211E] hover:bg-[#E5A93C]/25 active:scale-95 transition">
-            🔊 音效／音樂：開
-          </button>
+        <div id="cover-action-col">
+          <!-- 開啟方式說明卡片 -->
+          <div id="cover-guide-card" class="bg-[#F6F2E9] cut-dashed rounded-2xl p-4 my-5 text-left max-w-lg mx-auto">
+            <div class="flex items-start gap-2.5">
+              <span class="text-xl sm:text-2xl mt-0.5">✊</span>
+              <div class="guide-text text-xs sm:text-sm text-[#23211E] leading-relaxed">
+                <strong class="text-[#C83E2B]">如何翻開立體書：</strong>
+                開啟鏡頭後，比出<strong>「良心手勢」</strong>（單手握拳置於畫布金色熱區）維持 <strong>1.5 秒</strong>即可開啟！
+              </div>
+            </div>
+            <div class="flex items-start gap-2.5 mt-2 pt-2 border-t border-dashed border-[#23211E]/20">
+              <span class="text-xl sm:text-2xl mt-0.5">✖️</span>
+              <div class="guide-text text-xs sm:text-sm text-[#23211E] leading-relaxed">
+                <strong class="text-[#1F4E5F]">如何移動與離開：</strong>
+                食指指方向或<strong>滑動畫面</strong>移動；<strong>雙手打大叉叉</strong> 1.5 秒（或點離開／Esc）闔書。
+              </div>
+            </div>
+          </div>
+
+          <!-- 封面操作按鈕 -->
+          <div id="cover-actions" class="flex flex-wrap items-center justify-center gap-3">
+            <button id="btn-cover-open-fallback"
+                    class="px-5 py-2.5 rounded-xl font-bold text-sm bg-[#E5A93C] text-[#23211E] border-2 border-[#23211E] hover:bg-[#d89a2c] active:scale-95 transition shadow-sm">
+              ✊ 模擬良心手勢開啟遊戲
+            </button>
+            <button id="btn-toggle-cam-cover"
+                    class="px-5 py-2.5 rounded-xl font-bold text-sm bg-[#23211E] text-[#F6F2E9] hover:bg-[#1F4E5F] active:scale-95 transition shadow-sm">
+              📷 開啟視訊鏡頭
+            </button>
+            <button id="btn-mute-cover"
+                    class="px-3.5 py-2.5 rounded-xl font-bold text-xs bg-[#F6F2E9] text-[#23211E] border-2 border-[#23211E] hover:bg-[#E5A93C]/25 active:scale-95 transition">
+              🔊 音效／音樂：開
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -238,11 +472,11 @@
     <div class="washi-panel relative w-full max-w-4xl rounded-2xl overflow-hidden">
       <div class="goshiki-ribbon"></div>
 
-      <div class="p-6 sm:p-8 relative">
+      <div id="rps-inner" class="p-6 sm:p-8 relative">
         <div class="book-spine-crease absolute inset-y-0 left-1/2 -translate-x-1/2 w-12 pointer-events-none hidden md:block"></div>
 
         <!-- 頂部標題列 -->
-        <div class="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6 border-b-2 border-dashed border-[#23211E]/20 pb-4">
+        <div id="rps-header" class="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6 border-b-2 border-dashed border-[#23211E]/20 pb-4">
           <div>
             <span class="inline-block px-2.5 py-0.5 text-[11px] font-bold tracking-widest rounded bg-[#1F4E5F] text-[#F6F2E9] mb-1">
               第一幕・狐面書靈猜拳考驗
@@ -269,19 +503,19 @@
         </div>
 
         <!-- 雙頁對決區 -->
-        <div class="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+        <div id="rps-grid" class="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
           <!-- 左頁：狐面書靈 -->
-          <div class="bg-[#F6F2E9]/85 cut-dashed rounded-2xl p-6 flex flex-col items-center justify-center min-h-[245px] text-center">
+          <div class="rps-card bg-[#F6F2E9]/85 cut-dashed rounded-2xl p-6 flex flex-col items-center justify-center min-h-[245px] text-center">
             <div class="text-xs font-bold tracking-widest text-[#1F4E5F] uppercase mb-2">左頁・狐面書靈</div>
             <div id="cpu-hand-display" class="text-7xl sm:text-8xl my-3 transition-transform duration-300">🦊</div>
             <div id="cpu-status-text" class="font-storybook text-base font-bold text-[#23211E]">猜贏我，就為你展開九種和風立體景致！</div>
-            <p class="text-xs text-[#23211E]/65 mt-2">
+            <p class="rps-sub-desc text-xs text-[#23211E]/65 mt-2">
               鳥居・茶屋・太鼓橋・五重墨塔・枯山水・金閣・竹林・太鼓樓・繪馬社
             </p>
           </div>
 
           <!-- 右頁：玩家出拳 -->
-          <div class="bg-[#F6F2E9]/85 cut-dashed rounded-2xl p-6 flex flex-col items-center justify-center min-h-[245px] text-center">
+          <div class="rps-card bg-[#F6F2E9]/85 cut-dashed rounded-2xl p-6 flex flex-col items-center justify-center min-h-[245px] text-center">
             <div class="text-xs font-bold tracking-widest text-[#C83E2B] uppercase mb-2">右頁・你的出拳</div>
             <div id="player-hand-display" class="text-7xl sm:text-8xl my-3 transition-transform duration-300">✋</div>
 
@@ -297,8 +531,8 @@
             </div>
 
             <!-- 無鏡頭備用手動出拳 -->
-            <div class="mt-4 pt-3 border-t border-dashed border-[#23211E]/25 w-full">
-              <div class="text-[11px] text-[#23211E]/65 mb-2">無鏡頭備用操作：</div>
+            <div id="rps-manual-box" class="mt-4 pt-3 border-t border-dashed border-[#23211E]/25 w-full">
+              <div class="rps-sub-desc text-[11px] text-[#23211E]/65 mb-2">無鏡頭備用操作：</div>
               <div class="flex justify-center gap-2">
                 <button data-manual-rps="rock"
                         class="manual-rps-btn px-3.5 py-2 rounded-xl bg-[#FBF8F1] border-2 border-[#23211E] hover:bg-[#E5A93C]/25 active:scale-95 text-sm font-bold transition">
@@ -318,7 +552,7 @@
         </div>
 
         <!-- 手勢提示列 -->
-        <div class="relative z-10 mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-[#23211E]">
+        <div id="rps-hints-row" class="relative z-10 mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-[#23211E]">
           <div class="bg-[#FBF8F1] rounded-xl p-3 border border-[#23211E]/25 flex items-center gap-2.5">
             <span class="text-xl">✌️</span>
             <div><strong class="text-[#C83E2B]">猜拳：</strong>0指石頭、2指剪刀、5指布</div>
@@ -341,9 +575,9 @@
   ========================================================== -->
   <div id="maze-hud" class="fixed inset-0 z-10 pointer-events-none hidden">
     <!-- 左上角和紙紙卡資訊 -->
-    <div id="tile-info-card" class="pointer-events-auto absolute top-4 left-4 washi-panel rounded-2xl overflow-hidden w-72 sm:w-80">
+    <div id="tile-info-card" class="pointer-events-auto absolute safe-top-left washi-panel rounded-2xl overflow-hidden w-72 sm:w-80">
       <div class="goshiki-ribbon"></div>
-      <div class="p-4">
+      <div class="hud-body p-4">
         <div class="flex items-center justify-between mb-1">
           <span class="text-[11px] font-bold tracking-wider text-[#F6F2E9] bg-[#1F4E5F] px-2 py-0.5 rounded">
             手工和風立體書
@@ -360,12 +594,12 @@
         <p id="hud-tile-desc" class="text-xs text-[#23211E]/70 mb-3">朱紅紙雕鳥居、石燈籠與常盤青松</p>
 
         <!-- 可通行方向指示 -->
-        <div class="bg-[#F6F2E9] rounded-xl p-2.5 border border-[#23211E]/20">
+        <div id="hud-roads-box" class="bg-[#F6F2E9] rounded-xl p-2.5 border border-[#23211E]/20">
           <div class="flex items-center justify-between text-xs mb-1.5">
             <span class="font-bold text-[#23211E]">可通行道路</span>
             <span class="text-[#23211E]/75">已探索：<strong id="hud-explored-count" class="text-[#C83E2B]">1</strong> 格</span>
           </div>
-          <div class="grid grid-cols-4 gap-1.5 text-center text-xs font-bold">
+          <div class="dir-grid grid grid-cols-4 gap-1.5 text-center text-xs font-bold">
             <div id="dir-badge-N" class="py-1 rounded-lg bg-[#2A6F68]/15 text-[#2A6F68]">↑ 前</div>
             <div id="dir-badge-S" class="py-1 rounded-lg bg-[#2A6F68]/15 text-[#2A6F68]">↓ 後</div>
             <div id="dir-badge-W" class="py-1 rounded-lg bg-[#2A6F68]/15 text-[#2A6F68]">← 左</div>
@@ -374,11 +608,11 @@
         </div>
 
         <!-- 快捷操作列 -->
-        <div class="mt-3 flex items-center justify-between gap-2">
-          <span class="text-[11px] text-[#23211E]/65">方向鍵 / WASD / Esc</span>
+        <div id="hud-footer-row" class="mt-3 flex items-center justify-between gap-2">
+          <span id="hud-kbd-hint" class="text-[11px] text-[#23211E]/65">方向鍵 / WASD / 滑動</span>
           <button id="btn-exit-from-maze"
                   class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#C83E2B] text-[#F6F2E9] hover:bg-[#a83020] active:scale-95 transition shadow-sm">
-            ✖ 雙手叉叉離開
+            ✖ 闔書離開
           </button>
         </div>
       </div>
@@ -386,12 +620,12 @@
 
     <!-- 上方中央紙條提示 -->
     <div id="maze-toast"
-         class="absolute top-5 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full bg-[#23211E]/92 text-[#F6F2E9] border border-[#E5A93C] text-sm font-bold shadow-lg opacity-0 transition-opacity duration-300">
+         class="absolute top-5 left-1/2 -translate-x-1/2 px-5 py-2 rounded-full bg-[#23211E]/92 text-[#F6F2E9] border border-[#E5A93C] text-xs sm:text-sm font-bold shadow-lg opacity-0 transition-opacity duration-300 whitespace-nowrap">
       提示訊息
     </div>
 
     <!-- 左下角和紙方向鍵 -->
-    <div class="pointer-events-auto absolute bottom-5 left-5 grid grid-cols-3 gap-1.5 w-36 opacity-90 hover:opacity-100 transition">
+    <div id="dpad-container" class="pointer-events-auto absolute safe-bottom-left grid grid-cols-3 gap-1.5 w-36 opacity-90 hover:opacity-100 transition">
       <div></div>
       <button data-move-dir="N" class="dpad-btn h-11 rounded-xl washi-panel font-black text-lg hover:bg-[#E5A93C]/25 active:scale-90">↑</button>
       <div></div>
@@ -435,46 +669,54 @@
   </div>
 
   <!-- =========================================================
-       右下角懸浮「純紙雕畫布隱私視窗」（零露臉・支援雙手與狐面）
+       右下角懸浮「純紙雕畫布隱私視窗」（零露臉・支援雙手、前後鏡頭與左右換邊）
   ========================================================== -->
-  <div id="webcam-dock" class="fixed bottom-4 right-4 z-30 w-64 sm:w-72 washi-panel rounded-2xl overflow-hidden transition-all">
+  <div id="webcam-dock" class="fixed safe-dock-right z-30 w-64 sm:w-72 washi-panel rounded-2xl overflow-hidden transition-all">
     <div class="goshiki-ribbon"></div>
-    <div class="p-2.5">
-      <div class="mb-1.5 px-2 py-1 rounded-lg bg-[#23211E] text-[#F6F2E9] flex items-center justify-center gap-1 text-[10px] font-bold">
-        <span>🔒 純紙雕隱私模式（不顯示真實影像）</span>
+    <div class="dock-pad p-2.5">
+      <div class="dock-privacy-pill mb-1.5 px-2 py-1 rounded-lg bg-[#23211E] text-[#F6F2E9] flex items-center justify-between gap-1 text-[10px] font-bold">
+        <span class="whitespace-nowrap"><span class="dock-privacy-label-full">🔒 隱私紙雕畫布</span><span class="dock-privacy-label-short hidden">🔒 隱私</span></span>
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-switch-facing" class="px-1.5 py-0.5 rounded bg-[#1F4E5F] hover:bg-[#2A6F68] text-[9px] whitespace-nowrap" title="切換前／後鏡頭">🔄 前鏡</button>
+          <button id="btn-dock-side" class="px-1.5 py-0.5 rounded bg-[#23211E] border border-[#F6F2E9]/30 hover:bg-[#E5A93C]/30 text-[9px] whitespace-nowrap" title="移至左側或右側">⇄</button>
+          <button id="btn-dock-collapse" class="px-1.5 py-0.5 rounded bg-[#23211E] border border-[#F6F2E9]/30 hover:bg-[#E5A93C]/30 text-[9px] whitespace-nowrap" title="收合／展開畫布">▾</button>
+        </div>
       </div>
 
-      <div class="flex items-center justify-between mb-1.5 px-1">
-        <div class="flex items-center gap-1.5">
-          <span id="cam-dot" class="w-2.5 h-2.5 rounded-full bg-stone-400"></span>
-          <span class="text-xs font-bold text-[#23211E]">雙手和紙畫布 (15 FPS)</span>
+      <div class="flex items-center justify-between mb-1 px-1">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span id="cam-dot" class="w-2.5 h-2.5 rounded-full bg-stone-400 shrink-0"></span>
+          <span class="dock-title-text text-xs font-bold text-[#23211E] truncate">雙手和紙畫布 (15 FPS)</span>
+          <span id="cam-pos-hint" class="text-[10px] font-bold text-[#1F4E5F] truncate"></span>
         </div>
-        <button id="btn-toggle-cam-dock" class="text-[11px] font-bold text-[#C83E2B] hover:underline">
+        <button id="btn-toggle-cam-dock" class="text-[11px] font-bold text-[#C83E2B] hover:underline shrink-0 ml-1">
           開啟鏡頭
         </button>
       </div>
 
-      <div class="relative w-full aspect-[4/3] bg-[#F6F2E9] rounded-xl overflow-hidden border-2 border-[#23211E] shadow-inner">
-        <!-- 原始攝影機完全隱藏，絕不繪製到任何可見畫布 -->
-        <video id="webcam-video" style="display:none" playsinline muted autoplay></video>
-        <canvas id="webcam-canvas" width="320" height="240" class="w-full h-full object-cover"></canvas>
+      <div class="dock-body">
+        <div class="relative w-full aspect-[4/3] bg-[#F6F2E9] rounded-xl overflow-hidden border-2 border-[#23211E] shadow-inner">
+          <!-- 原始攝影機完全隱藏，絕不繪製到任何可見畫布 -->
+          <video id="webcam-video" style="display:none" playsinline webkit-playsinline muted autoplay></video>
+          <canvas id="webcam-canvas" width="320" height="240" class="w-full h-full object-cover"></canvas>
 
-        <div id="cam-placeholder" class="absolute inset-x-2 bottom-2 py-1 px-2 rounded-lg bg-[#23211E]/85 text-[#F6F2E9] text-[10px] text-center pointer-events-none leading-snug">
-          點擊「開啟鏡頭」啟動手勢辨識（零露臉）
-        </div>
+          <div id="cam-placeholder" class="absolute inset-x-2 bottom-2 py-1 px-2 rounded-lg bg-[#23211E]/85 text-[#F6F2E9] text-[10px] text-center pointer-events-none leading-snug">
+            點擊「開啟鏡頭」啟動手勢辨識（零露臉）
+          </div>
 
-        <!-- 完整防呆錯誤框 -->
-        <div id="cam-error-box" class="hidden absolute inset-1.5 p-2.5 rounded-lg bg-[#FBF8F1]/95 border-2 border-[#C83E2B] text-[#23211E] text-[10px] leading-relaxed flex flex-col justify-center items-center text-center shadow-md z-10">
-          <div id="cam-error-text" class="font-bold text-[#C83E2B]"></div>
-          <button id="btn-close-cam-error" class="mt-1.5 px-2.5 py-0.5 rounded bg-[#23211E] text-[#F6F2E9] text-[10px] font-bold hover:bg-[#1F4E5F]">
-            我知道了
-          </button>
+          <!-- 完整防呆錯誤框 -->
+          <div id="cam-error-box" class="hidden absolute inset-1.5 p-2.5 rounded-lg bg-[#FBF8F1]/95 border-2 border-[#C83E2B] text-[#23211E] text-[10px] leading-relaxed flex flex-col justify-center items-center text-center shadow-md z-10">
+            <div id="cam-error-text" class="font-bold text-[#C83E2B]"></div>
+            <button id="btn-close-cam-error" class="mt-1.5 px-2.5 py-0.5 rounded bg-[#23211E] text-[#F6F2E9] text-[10px] font-bold hover:bg-[#1F4E5F]">
+              我知道了
+            </button>
+          </div>
         </div>
       </div>
 
-      <div class="mt-2 flex items-center justify-between px-1">
-        <span class="text-[11px] text-[#23211E]/70">辨識狀態：</span>
-        <span id="gesture-status-badge" class="text-xs font-bold px-2 py-0.5 rounded bg-[#E5A93C]/25 text-[#23211E]">
+      <div class="mt-1.5 flex items-center justify-between px-1">
+        <span class="dock-title-text text-[11px] text-[#23211E]/70">辨識狀態：</span>
+        <span id="gesture-status-badge" class="text-xs font-bold px-2 py-0.5 rounded bg-[#E5A93C]/25 text-[#23211E] truncate max-w-full">
           待機中
         </span>
       </div>
@@ -502,6 +744,11 @@
     const APP_STATE = {
       mode: 'COVER', // 'COVER' | 'RPS' | 'MAZE' | 'TRANSITION'
       cameraActive: false,
+      facingMode: 'user', // 'user'（前鏡頭，鏡像）| 'environment'（後鏡頭，不鏡像）
+      isMobile: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
+      orientationDismissed: false,
+      dockSide: 'right',
+      dockCollapsed: false,
       muted: false,
       lastInferenceTime: 0,
       INFERENCE_INTERVAL_MS: 66, // 節流至 ~15 FPS（HP 第 7 代 i5 順暢運行）
@@ -950,8 +1197,20 @@
       bookTransition: document.getElementById('book-transition'),
       transitionIcon: document.getElementById('transition-icon'),
       transitionText: document.getElementById('transition-text'),
+
+      orientationGuard: document.getElementById('orientation-guard'),
+      btnDismissOrientation: document.getElementById('btn-dismiss-orientation'),
+      webcamDock: document.getElementById('webcam-dock'),
+      btnSwitchFacing: document.getElementById('btn-switch-facing'),
+      btnDockSide: document.getElementById('btn-dock-side'),
+      btnDockCollapse: document.getElementById('btn-dock-collapse'),
+      camPosHint: document.getElementById('cam-pos-hint'),
     };
     const camCtx = dom.canvas.getContext('2d');
+
+    function mapHandX(rawX) {
+      return APP_STATE.facingMode === 'user' ? (1 - rawX) : rawX;
+    }
 
     /**
      * =========================================================
@@ -1360,6 +1619,7 @@
       scene.fog = new THREE.FogExp2(0xF6F2E9, 0.017);
 
       camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 120);
+      updateThreeCameraProjection();
       camera.position.set(0, 17.5, 16.5);
       camera.lookAt(0, 0.5, 0);
 
@@ -1387,14 +1647,28 @@
       heroGroup = createPaperHero();
       scene.add(heroGroup);
 
-      window.addEventListener('resize', () => {
+      const handleResize = () => {
         if (!renderer || !camera) return;
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
+        updateThreeCameraProjection();
         renderer.setSize(window.innerWidth, window.innerHeight);
-      });
+      };
+      window.addEventListener('resize', handleResize);
+      window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', handleResize);
 
       animateThree();
+    }
+
+    function updateThreeCameraProjection() {
+      if (!camera) return;
+      const w = window.innerWidth;
+      const h = Math.max(1, window.innerHeight);
+      const aspect = w / h;
+      // 手機橫放扁螢幕稍微放寬視角，避免高塔與鳥居頂部被裁切
+      const isCompactLandscape = h <= 540 && w > h;
+      camera.fov = isCompactLandscape ? 35 : (aspect < 0.85 ? 42 : 30);
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
     }
 
     function createPaperHero() {
@@ -2045,8 +2319,12 @@
         dom.camPlaceholder.textContent = '2/3 請求權限...';
         dom.gestureBadge.textContent = '2/3 請求權限...';
 
+        const videoConstraints = APP_STATE.isMobile
+          ? { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: { ideal: APP_STATE.facingMode } }
+          : { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: APP_STATE.facingMode };
+
         mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+          video: videoConstraints,
           audio: false
         });
 
@@ -2122,7 +2400,7 @@
 
       if (hands.length > 0) {
         const lm0 = hands[0];
-        APP_STATE.handLookTargetX = ((1 - lm0[9].x) - 0.5) * 2;
+        APP_STATE.handLookTargetX = (mapHandX(lm0[9].x) - 0.5) * 2;
         APP_STATE.handLookTargetY = (lm0[9].y - 0.5) * 2;
         processGestures(hands);
       } else {
@@ -2291,7 +2569,7 @@
 
       // 繪製五色手部骨架（支援 1~2 隻手）
       function drawGoshikiHand(ctx, lm, w, h) {
-        const pt = (idx) => ({ x: (1 - lm[idx].x) * w, y: lm[idx].y * h });
+        const pt = (idx) => ({ x: mapHandX(lm[idx].x) * w, y: lm[idx].y * h });
         const connections = [
           [0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
           [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]
@@ -2363,12 +2641,12 @@
 
       // 鏡像座標：計算每隻手的手腕(0)到中指尖(12)向量，並向手腕後方延伸 0.6 倍以涵蓋前臂交叉
       const getSeg = (h) => {
-        const w = { x: 1 - h[0].x, y: h[0].y };
-        const t = { x: 1 - h[12].x, y: h[12].y };
+        const w = { x: mapHandX(h[0].x), y: h[0].y };
+        const t = { x: mapHandX(h[12].x), y: h[12].y };
         const vx = t.x - w.x;
         const vy = t.y - w.y;
         const extW = { x: w.x - vx * 0.6, y: w.y - vy * 0.6 };
-        const palm = { x: 1 - h[9].x, y: h[9].y };
+        const palm = { x: mapHandX(h[9].x), y: h[9].y };
         return { w, extW, t, vx, vy, palm };
       };
 
@@ -2429,10 +2707,11 @@
       if (APP_STATE.mode === 'COVER') {
         const lm = hands[0];
         const pose = analyzeHandPose(lm);
-        const mirrorPalmX = 1 - lm[9].x;
+        const mirrorPalmX = mapHandX(lm[9].x);
         const palmY = lm[9].y;
         const isFist = pose.fourFingerCount === 0;
-        const inHotzone = Math.hypot(mirrorPalmX - 0.5, palmY - 0.74) <= 0.25;
+        const hotzoneRadius = APP_STATE.isMobile ? 0.30 : 0.25;
+        const inHotzone = Math.hypot(mirrorPalmX - 0.5, palmY - 0.74) <= hotzoneRadius;
 
         if (isFist && inHotzone) {
           dom.gestureBadge.textContent = '✊ 良心手勢開啟中';
@@ -2493,7 +2772,7 @@
         const isPointing = pose.indexUp && !pose.middleUp && !pose.ringUp && !pose.pinkyUp;
 
         if (isPointing) {
-          const dx = (1 - lm[8].x) - (1 - lm[5].x);
+          const dx = mapHandX(lm[8].x) - mapHandX(lm[5].x);
           const dy = lm[8].y - lm[5].y;
           if (Math.hypot(dx, dy) > 0.06) {
             const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : (dy < 0 ? 'N' : 'S');
@@ -2528,7 +2807,119 @@
 
     // 首次點擊或按鍵時自動解鎖瀏覽器 AudioContext
     window.addEventListener('pointerdown', () => PaperFoley.unlock(), { once: true });
+    window.addEventListener('touchstart', () => PaperFoley.unlock(), { once: true, passive: true });
     window.addEventListener('keydown', () => PaperFoley.unlock(), { once: true });
+
+    /**
+     * =========================================================
+     * 13. 手機橫放引導、鏡頭位置偵測、前後鏡頭切換與觸控滑動
+     * =========================================================
+     */
+    function getScreenOrientationAngle() {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+        return window.screen.orientation.angle;
+      }
+      if (typeof window.orientation === 'number') {
+        return window.orientation;
+      }
+      return 0;
+    }
+
+    function updateMobileOrientationUI() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const isPortrait = h > w;
+      const isPhoneSized = Math.min(w, h) <= 640;
+
+      // 1. 直式手機橫放引導遮罩
+      if (isPhoneSized && isPortrait && !APP_STATE.orientationDismissed) {
+        dom.orientationGuard.classList.remove('hidden');
+      } else {
+        dom.orientationGuard.classList.add('hidden');
+      }
+
+      // 2. 偵測前鏡頭實體位置並更新提示
+      if (APP_STATE.facingMode === 'environment') {
+        dom.camPosHint.textContent = '後鏡頭';
+      } else if (isPhoneSized) {
+        const angle = getScreenOrientationAngle();
+        if (!isPortrait) {
+          if (angle === 90) dom.camPosHint.textContent = '前鏡在左';
+          else if (angle === 270 || angle === -90) dom.camPosHint.textContent = '前鏡在右';
+          else dom.camPosHint.textContent = '橫放前鏡';
+        } else {
+          dom.camPosHint.textContent = '前鏡在上';
+        }
+      } else {
+        dom.camPosHint.textContent = '';
+      }
+    }
+
+    async function switchCameraFacing() {
+      PaperFoley.unlock();
+      APP_STATE.facingMode = APP_STATE.facingMode === 'user' ? 'environment' : 'user';
+      dom.btnSwitchFacing.textContent = APP_STATE.facingMode === 'user' ? '🔄 前鏡' : '🔄 後鏡';
+      updateMobileOrientationUI();
+
+      if (APP_STATE.cameraActive) {
+        stopCamera();
+        await toggleCamera();
+      }
+    }
+
+    function toggleDockSide() {
+      APP_STATE.dockSide = APP_STATE.dockSide === 'right' ? 'left' : 'right';
+      if (APP_STATE.dockSide === 'left') {
+        dom.webcamDock.classList.remove('safe-dock-right');
+        dom.webcamDock.classList.add('safe-dock-left');
+      } else {
+        dom.webcamDock.classList.remove('safe-dock-left');
+        dom.webcamDock.classList.add('safe-dock-right');
+      }
+    }
+
+    function toggleDockCollapse() {
+      APP_STATE.dockCollapsed = !APP_STATE.dockCollapsed;
+      dom.webcamDock.classList.toggle('dock-collapsed', APP_STATE.dockCollapsed);
+      dom.btnDockCollapse.textContent = APP_STATE.dockCollapsed ? '▴' : '▾';
+    }
+
+    // 迷宮 3D 畫布全畫面滑動手勢（單手／橫放超順手）
+    let touchStartX = null;
+    let touchStartY = null;
+    dom.mazeContainer.addEventListener('touchstart', (e) => {
+      if (APP_STATE.mode !== 'MAZE' || e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    dom.mazeContainer.addEventListener('touchend', (e) => {
+      if (APP_STATE.mode !== 'MAZE' || touchStartX === null || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      touchStartX = null;
+      touchStartY = null;
+
+      if (Math.hypot(dx, dy) < 32) return;
+      const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : (dy < 0 ? 'N' : 'S');
+      tryMovePlayer(dir);
+    }, { passive: true });
+
+    dom.btnDismissOrientation.addEventListener('click', () => {
+      PaperFoley.unlock();
+      APP_STATE.orientationDismissed = true;
+      dom.orientationGuard.classList.add('hidden');
+    });
+    dom.btnSwitchFacing.addEventListener('click', switchCameraFacing);
+    dom.btnDockSide.addEventListener('click', toggleDockSide);
+    dom.btnDockCollapse.addEventListener('click', toggleDockCollapse);
+
+    window.addEventListener('resize', updateMobileOrientationUI);
+    window.addEventListener('orientationchange', () => setTimeout(updateMobileOrientationUI, 120));
+    if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
+      window.screen.orientation.addEventListener('change', updateMobileOrientationUI);
+    }
+    updateMobileOrientationUI();
 
     dom.btnMuteCover.addEventListener('click', toggleMute);
     dom.btnMuteRps.addEventListener('click', toggleMute);
